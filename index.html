@@ -1,0 +1,233 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self'; style-src 'self'; img-src 'self' data:; connect-src https://api.github.com; base-uri 'none'; form-action 'none'">
+<meta name="referrer" content="no-referrer">
+<title>キー・ターミナル - アプリのトークンとキーを1か所で</title>
+<meta name="description" content="本当にあった怖いスープ・ドライブワイプ・電脳都市などで使う、データのリポジトリ・GitHub トークン・API キーを1か所で登録し、期限を見張り、端末の間で暗号にして受け渡すページ。">
+<meta name="theme-color" content="#1f6f5c">
+<link rel="icon" href="icons/favicon-32.png" type="image/png" sizes="32x32">
+<link rel="apple-touch-icon" href="icons/apple-touch-icon.png">
+<meta property="og:title" content="キー・ターミナル - アプリのトークンとキーを1か所で">
+<meta property="og:description" content="本当にあった怖いスープ・ドライブワイプ・電脳都市などで使う、データのリポジトリ・GitHub トークン・API キーを1か所で登録し、期限を見張り、端末の間で暗号にして受け渡すページ。">
+<meta property="og:url" content="https://kyunkyunpeachdisco-maker.github.io/key-terminal/">
+<meta property="og:type" content="website">
+<meta property="og:image" content="https://kyunkyunpeachdisco-maker.github.io/key-terminal/icons/ogp.png">
+<meta name="twitter:card" content="summary_large_image">
+<meta name="twitter:image" content="https://kyunkyunpeachdisco-maker.github.io/key-terminal/icons/ogp.png">
+<link rel="stylesheet" href="style.css">
+</head>
+<body>
+<header>
+  <h1>キー・ターミナル</h1>
+  <nav id="tabs">
+    <button data-view="status" class="on">状況</button>
+    <button data-view="setup">登録する</button>
+    <button data-view="transfer">受け渡し</button>
+    <button data-view="backup">書き出し</button>
+    <button data-view="ai">AIに渡す</button>
+    <button data-view="about">説明</button>
+  </nav>
+</header>
+
+<main>
+  <p id="notice" class="notice hidden"></p>
+
+  <!-- 状況 -->
+  <section id="view-status">
+    <div id="legacy" class="card hidden">
+      <h2>アプリに保存してある値を取り込む</h2>
+      <p>この端末のアプリに、トークンやキーが保存されています。取り込むと、ここで期限を見張れます（アプリの保存はそのまま残ります）。値は画面に出しません。</p>
+      <div id="legacy-list"></div>
+    </div>
+    <h2>アプリごとの状況</h2>
+    <div id="app-cards"></div>
+    <h2>期限の一覧</h2>
+    <p class="note">期限は、登録したときに入れた日付です（GitHub から読み戻せないため）。</p>
+    <div id="expiry-list"></div>
+  </section>
+
+  <!-- 登録する -->
+  <section id="view-setup" class="hidden">
+    <div class="card">
+      <h2>何を登録しますか</h2>
+      <div class="row">
+        <label class="grow">アプリ
+          <select id="su-app"></select>
+        </label>
+      </div>
+      <p id="su-app-note" class="note"></p>
+    </div>
+
+    <div id="su-github" class="card">
+      <h2>1. データを置くリポジトリ</h2>
+      <p>アプリの記録を置く、あなたの<b>非公開</b>のリポジトリです。</p>
+      <ol>
+        <li><a id="su-new-repo" target="_blank" rel="noopener">リポジトリの作成画面</a>を開く（名前 <code id="su-repo-name"></code> と「Private」が入力済み）。「Create repository」を押すだけです</li>
+        <li>できたリポジトリの <code>ユーザー名/リポジトリ名</code> を下に入れる</li>
+      </ol>
+      <p class="note">すでにあるリポジトリを使うなら、作らずに名前だけ入れてください。AI に作ってもらう場合は「AIに渡す」タブの指示文を使えます。</p>
+      <label>リポジトリ
+        <input id="su-repo" type="text" autocomplete="off" spellcheck="false" placeholder="例: yourname/honkowa-soup-data（URL を貼っても可）">
+      </label>
+      <button id="su-save-repo" class="primary">リポジトリを登録する</button>
+
+      <h2>2. トークン</h2>
+      <label>どの用途のトークンか
+        <select id="su-role"></select>
+      </label>
+      <ol>
+        <li><a id="su-new-pat" target="_blank" rel="noopener">トークンの発行画面</a>を開く（Token name に <code id="su-pat-name"></code> が入力済み）</li>
+        <li>Expiration：<code>90 days</code> か <code>Custom</code> で1年後（切れたら作り直してここに入れ直すだけです）</li>
+        <li>Repository access：<code>Only select repositories</code> を選び、上のリポジトリ<b>だけ</b>を選ぶ</li>
+        <li>Repository permissions：<code>Contents</code> を <code id="su-perm"></code> にする（ほかは触らない）</li>
+        <li>「Generate token」を押し、出た <code>github_pat_…</code> をコピーする</li>
+      </ol>
+      <p class="warn">発行画面を閉じると、トークンは二度と表示されません。コピーしてから閉じてください。</p>
+      <label>トークン
+        <input id="su-token" type="password" autocomplete="off" spellcheck="false" placeholder="github_pat_…">
+      </label>
+      <label>期限（発行画面で選んだ日）
+        <input id="su-token-exp" type="date">
+      </label>
+      <label class="check"><input id="su-token-noexp" type="checkbox"> 期限なしで発行した</label>
+      <button id="su-save-token" class="primary">トークンを登録する</button>
+      <p class="note">同じリポジトリでも、用途ごと（自分用・友達用）に別のトークンにします。全部のリポジトリに効く1本のトークンは作りません。端末ごとに発行しても、「受け渡し」で別の端末から送ってもかまいません。</p>
+    </div>
+
+    <div id="su-keys" class="card">
+      <h2>API キー</h2>
+      <label>サービス
+        <select id="su-service"></select>
+      </label>
+      <p>取得先: <a id="su-key-url" target="_blank" rel="noopener"></a></p>
+      <p id="su-key-note" class="note"></p>
+      <label>キー
+        <input id="su-key" type="password" autocomplete="off" spellcheck="false">
+      </label>
+      <label>期限（あれば）
+        <input id="su-key-exp" type="date">
+      </label>
+      <button id="su-save-key" class="primary">キーを登録する</button>
+    </div>
+    <p id="su-back" class="hidden"><a id="su-back-link">アプリに戻る</a></p>
+  </section>
+
+  <!-- 受け渡し -->
+  <section id="view-transfer" class="hidden">
+    <div class="card">
+      <h2>送る</h2>
+      <p>選んだトークンやキーを合言葉で暗号にします。受け取る端末で、同じ合言葉を入れると取り出せます。</p>
+      <div id="tx-items"></div>
+      <label>合言葉
+        <span class="row"><input id="tx-pass" type="text" autocomplete="off" spellcheck="false" class="grow"><button id="tx-gen">作る</button></span>
+      </label>
+      <p class="note">合言葉は保存しません。暗号文と合言葉は、<b>別々の道</b>で渡してください（例：QR はその場で見せ、合言葉は口で伝える。暗号文をメールで送ったら、合言葉はメール以外で）。</p>
+      <button id="tx-make" class="primary">暗号にする</button>
+      <div id="tx-out" class="hidden">
+        <p>受け取る端末のカメラでこの QR を読むと、ターミナルが開き、暗号文が入った状態になります。</p>
+        <div id="tx-qr" class="qr"></div>
+        <p>または、この暗号文をコピーして送ります（標準の age でも元に戻せます）。</p>
+        <textarea id="tx-text" readonly rows="6"></textarea>
+        <button id="tx-copy">暗号文をコピー</button>
+      </div>
+    </div>
+    <div class="card">
+      <h2>受け取る</h2>
+      <label>暗号文（QR で開いたときは入っています）
+        <textarea id="rx-text" rows="6" spellcheck="false" placeholder="-----BEGIN AGE ENCRYPTED FILE-----"></textarea>
+      </label>
+      <label>合言葉
+        <input id="rx-pass" type="text" autocomplete="off" spellcheck="false">
+      </label>
+      <button id="rx-open" class="primary">取り出す</button>
+      <div id="rx-result"></div>
+    </div>
+  </section>
+
+  <!-- 書き出し -->
+  <section id="view-backup" class="hidden">
+    <div class="card">
+      <h2>まとめて書き出す（買い替え・控え）</h2>
+      <p>登録したものを全部、合言葉で暗号にしてファイルにします。読み込むには、<b>ファイルと合言葉の両方</b>が要ります。合言葉はどこにも保存されません。忘れると元に戻せません。</p>
+      <label>合言葉（長めに。12文字以上を目安に）
+        <span class="row"><input id="bk-pass" type="text" autocomplete="off" spellcheck="false" class="grow"><button id="bk-gen">作る</button></span>
+      </label>
+      <button id="bk-make" class="primary">書き出す</button>
+      <p id="bk-msg" class="note"></p>
+    </div>
+    <div class="card">
+      <h2>読み込む</h2>
+      <label>ファイル
+        <input id="im-file" type="file" accept=".age,.txt,text/plain">
+      </label>
+      <label>または暗号文を貼る
+        <textarea id="im-text" rows="5" spellcheck="false"></textarea>
+      </label>
+      <label>合言葉
+        <input id="im-pass" type="text" autocomplete="off" spellcheck="false">
+      </label>
+      <button id="im-open" class="primary">読み込む</button>
+      <div id="im-result"></div>
+    </div>
+    <div class="card">
+      <h2>この端末</h2>
+      <label>この端末の呼び名（送ったトークンに付けます。例：iPhone、自宅PC）
+        <input id="dev-name" type="text" autocomplete="off" maxlength="40">
+      </label>
+    </div>
+  </section>
+
+  <!-- AIに渡す -->
+  <section id="view-ai" class="hidden">
+    <div class="card">
+      <h2>状況を AI に渡す</h2>
+      <p>登録の状況を、AI（Claude Code など）に貼る文にします。<b>トークンやキーの値は入りません</b>。</p>
+      <div class="row"><button id="ai-md" class="primary">Markdown で作る</button><button id="ai-json">JSON で作る</button></div>
+      <textarea id="ai-status" readonly rows="10"></textarea>
+      <button id="ai-status-copy">コピー</button>
+    </div>
+    <div class="card">
+      <h2>リポジトリの作成を AI に頼む</h2>
+      <p>AI に、データを置く非公開リポジトリを作ってもらうための指示文です。トークンの発行だけは GitHub に仕組みがないので、AI にはできません（「登録する」タブの案内で、あなたが行います）。</p>
+      <label>アプリ
+        <select id="ai-app"></select>
+      </label>
+      <label>GitHub のユーザー名
+        <input id="ai-owner" type="text" autocomplete="off" spellcheck="false" placeholder="例: yourname">
+      </label>
+      <button id="ai-setup-make" class="primary">指示文を作る</button>
+      <textarea id="ai-setup" readonly rows="12"></textarea>
+      <button id="ai-setup-copy">コピー</button>
+    </div>
+  </section>
+
+  <!-- 説明 -->
+  <section id="view-about" class="hidden">
+    <div class="card">
+      <h2>これは何か</h2>
+      <p>このサイトで公開しているアプリ（本当にあった怖いスープ・ドライブワイプ・電脳都市など）で使う、データのリポジトリ・GitHub のトークン・API キーを、1か所で登録して見張るページです。</p>
+      <ul>
+        <li><b>値はこの端末のブラウザの中だけ</b>に置きます。どこにも送りません（トークンが使えるか確かめるときだけ、GitHub に問い合わせます）</li>
+        <li><b>トークンはリポジトリごと</b>に発行します。全部に効く1本は作りません。登録の手続きだけを、ここにまとめます</li>
+        <li>このサイト（<code>kyunkyunpeachdisco-maker.github.io</code>）のアプリは、ここで登録したものを読めます（対応したアプリから順に）。ブラウザの保存はサイトごとに分かれているので、ほかのサイトのアプリからは使えません</li>
+        <li>ブラウザの保存は、しばらく開かないと消えることがあります（iPhone の Safari は7日）。端末を替えるときや控えには「書き出し」を使ってください</li>
+      </ul>
+      <p class="note">版：<span id="version"></span></p>
+    </div>
+  </section>
+</main>
+
+<div id="ask" class="overlay hidden">
+  <div class="modal" role="dialog" aria-modal="true">
+    <p id="ask-text"></p>
+    <div class="row end"><button id="ask-no">やめる</button><button id="ask-yes" class="primary">はい</button></div>
+  </div>
+</div>
+
+<script src="vendor.js"></script>
+<script src="app.js"></script>
+</body>
+</html>

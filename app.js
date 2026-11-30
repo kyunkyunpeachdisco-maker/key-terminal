@@ -1,0 +1,627 @@
+/* キー・ターミナル本体
+ * 保存は2つに分ける：台帳（秘密でない：リポジトリ名・用途・期限など）と、値（トークン・キー）
+ *   key-terminal-ledger  … { v:1, repos:[{repo, app}], tokens:[{id, repo, role, expires, device, added}], keys:[{id, service, expires, device, added}] }
+ *   key-terminal-secrets … { <id>: <値> }
+ * 値は画面の文・AI に渡す文・URL に出さない。受け渡しと書き出しでは、合言葉で age 暗号にしたものだけを出す
+ */
+(function () {
+  'use strict';
+  const APP_VERSION = 'v0.1.0';
+  const { age, qrcode } = window.KTVendor;
+  const $ = id => document.getElementById(id);
+  const el = (tag, cls, text) => { const e = document.createElement(tag); if (cls) e.className = cls; if (text != null) e.textContent = text; return e; };
+
+  // ---- 対象のアプリとサービス ----
+  const ROLES = {
+    'owner-rw': { label: '自分用（読み書き）', perm: 'Read and write' },
+    'friend-ro': { label: '友達に渡す（読むだけ）', perm: 'Read-only' },
+    'friend-rw': { label: '友達に渡す（読み書き）', perm: 'Read and write' },
+  };
+  const SERVICES = {
+    gemini: { name: 'Gemini（Google）', url: 'https://aistudio.google.com/apikey', note: '無料枠あり（カード登録不要）。', ph: 'AIza…' },
+    groq: { name: 'Groq', url: 'https://console.groq.com/keys', note: '無料枠あり。', ph: 'gsk_…' },
+    anthropic: { name: 'Claude（Anthropic）', url: 'https://console.anthropic.com/settings/keys', note: '従量課金（無料枠なし）。', ph: 'sk-ant-…' },
+    openai: { name: 'OpenAI', url: 'https://platform.openai.com/api-keys', note: '従量課金。', ph: 'sk-…' },
+    openrouter: { name: 'OpenRouter', url: 'https://openrouter.ai/keys', note: '複数のモデルを1つのキーで使えます。', ph: 'sk-or-…' },
+    youtube: { name: 'YouTube Data API', url: 'https://console.cloud.google.com/apis/credentials', note: 'Google Cloud の「認証情報」で API キーを作り、YouTube Data API v3 を有効にします。', ph: 'AIza…' },
+    gtts: { name: '読み上げ（Google Cloud Text-to-Speech）', url: 'https://console.cloud.google.com/apis/credentials', note: 'Google Cloud の「認証情報」で API キーを作り、Text-to-Speech API を有効にします。', ph: 'AIza…' },
+  };
+  // legacy：アプリが自分で保存している場所（取り込み用）
+  const APPS = [
+    { id: 'honkowa-soup', name: '本当にあった怖いスープ', path: 'honkowa-soup/', repoName: 'honkowa-soup-data',
+      roles: { 'owner-rw': 'honkowa-soup', 'friend-ro': 'honkowa-soup-friends', 'friend-rw': 'honkowa-soup-friends-write' },
+      services: ['gemini', 'groq'],
+      legacy: { repo: 'honkowa-soup-data-repo', token: 'honkowa-soup-github-pat', keys: { gemini: 'honkowa-soup-gemini-api-key', groq: 'honkowa-soup-groq-api-key' } } },
+    { id: 'drive-wipe', name: 'ドライブワイプ', path: 'drive-wipe/', repoName: 'drive-wipe-data',
+      roles: { 'owner-rw': 'drive-wipe' }, services: ['gemini', 'youtube', 'gtts'],
+      legacy: { repo: 'drive-wipe-data-repo', token: 'drive-wipe-github-pat', keys: { gemini: 'drive-wipe-gemini-api-key', youtube: 'drive-wipe-yt-api-key', gtts: 'drive-wipe-gtts-api-key' } } },
+    { id: 'stock-defense', name: '電脳都市', path: 'stock-defense/', repoName: 'stock-defense-records',
+      roles: { 'owner-rw': 'stock-defense' }, services: [],
+      legacy: { repo: 'stock-defense-data-repo', token: 'stock-defense-github-pat', keys: {} } },
+    { id: 'ohire', name: 'Ohire', path: 'ohire/', repoName: 'ohire-data',
+      roles: { 'owner-rw': 'ohire' }, services: ['anthropic', 'openai', 'gemini', 'groq'],
+      legacy: { repo: 'ohire-data_repo', token: 'ohire-github_pat', keys: { anthropic: 'ohire-apikey_anthropic', openai: 'ohire-apikey_openai', gemini: 'ohire-apikey_gemini', groq: 'ohire-apikey_groq' } } },
+    { id: 'note-analyzer', name: 'note アナライザー', path: 'note-analyzer/', repoName: 'note-analyzer-data',
+      roles: { 'owner-rw': 'note-analyzer' }, services: ['gemini', 'anthropic'],
+      legacy: { repo: 'note-analyzer-repo-slug', token: 'note-analyzer-github-pat', keys: { gemini: 'gemini-api-key', anthropic: 'anthropic-api-key' } } },
+  ];
+  const appById = id => APPS.find(a => a.id === id);
+
+  // ---- 保存 ----
+  const LEDGER = 'key-terminal-ledger', SECRETS = 'key-terminal-secrets', DEVICE = 'key-terminal-device';
+  let warned = false;
+  const lsGet = k => { try { return localStorage.getItem(k); } catch (e) { return null; } };
+  const lsSet = (k, v) => {
+    try { localStorage.setItem(k, v); return true; }
+    catch (e) { if (!warned) { warned = true; notice('この端末のブラウザに保存できませんでした（プライベートモードなど）。閉じると消えます。', true); } return false; }
+  };
+  const readJson = (k, d) => { try { return JSON.parse(lsGet(k) || 'null') || d; } catch (e) { return d; } };
+  let ledger = readJson(LEDGER, null);
+  if (!ledger || ledger.v !== 1) ledger = { v: 1, repos: [], tokens: [], keys: [] };
+  ['repos', 'tokens', 'keys'].forEach(k => { if (!Array.isArray(ledger[k])) ledger[k] = []; });
+  let secrets = readJson(SECRETS, {});
+  const save = () => { lsSet(LEDGER, JSON.stringify(ledger)); lsSet(SECRETS, JSON.stringify(secrets)); };
+  // ほかのタブ（同じ github.io のアプリを含む）で変わったら読み直す
+  window.addEventListener('storage', e => {
+    if (e.key === LEDGER || e.key === SECRETS) { ledger = readJson(LEDGER, ledger); secrets = readJson(SECRETS, secrets); renderStatus(); }
+  });
+  const device = () => (lsGet(DEVICE) || '').slice(0, 40);
+  const newId = () => [...crypto.getRandomValues(new Uint8Array(8))].map(b => b.toString(16).padStart(2, '0')).join('');
+  const today = () => new Date().toISOString().slice(0, 10);
+  const addDays = n => { const d = new Date(); d.setDate(d.getDate() + n); return d.toISOString().slice(0, 10); };
+  const repoSlug = s => (String(s || '').trim()
+    .replace(/^https?:\/\/(www\.)?github\.com\//, '').replace(/^github\.com\//, '')
+    .replace(/\.git$/, '').match(/^[\w.-]+\/[\w.-]+/) || [''])[0].replace(/\.git$/, '');
+  const sameRepo = (a, b) => String(a).toLowerCase() === String(b).toLowerCase();
+  const cleanSecret = v => { v = String(v || '').trim(); return /^[\x21-\x7e]{8,500}$/.test(v) ? v : ''; };
+
+  function putRepo(repo, app) {
+    const r = ledger.repos.find(x => sameRepo(x.repo, repo) && x.app === app);
+    if (!r) ledger.repos.push({ repo, app });
+  }
+  // 同じリポジトリ×用途は1本。上書きのときは id を引き継ぐ
+  function putToken(meta, value) {
+    const old = ledger.tokens.find(x => sameRepo(x.repo, meta.repo) && x.role === meta.role);
+    const id = old ? old.id : newId();
+    const t = { id, repo: meta.repo, role: meta.role, expires: meta.expires || '', device: meta.device || device(), added: meta.added || today() };
+    if (old) Object.assign(old, t); else ledger.tokens.push(t);
+    secrets[id] = value;
+  }
+  function putKey(meta, value) {
+    const old = ledger.keys.find(x => x.service === meta.service);
+    const id = old ? old.id : newId();
+    const k = { id, service: meta.service, expires: meta.expires || '', device: meta.device || device(), added: meta.added || today() };
+    if (old) Object.assign(old, k); else ledger.keys.push(k);
+    secrets[id] = value;
+  }
+  function removeToken(id) { ledger.tokens = ledger.tokens.filter(x => x.id !== id); delete secrets[id]; save(); }
+  function removeKey(id) { ledger.keys = ledger.keys.filter(x => x.id !== id); delete secrets[id]; save(); }
+
+  // ---- 期限 ----
+  function daysLeft(exp) {
+    if (!exp || exp === 'none') return null;
+    const d = new Date(exp + 'T23:59:59');
+    return Math.floor((d - new Date()) / 86400000);
+  }
+  function stateOf(exp) {
+    if (exp === 'none') return { cls: 'ok', text: '期限なし' };
+    if (!exp) return { cls: 'none', text: '期限不明' };
+    const n = daysLeft(exp);
+    if (n < 0) return { cls: 'bad', text: '期限切れ' };
+    if (n <= 14) return { cls: 'soon', text: `あと${n}日` };
+    return { cls: 'ok', text: `あと${n}日` };
+  }
+  const badge = s => el('span', 'badge ' + s.cls, s.text);
+
+  // ---- 知らせ・確かめ（alert・confirm は使わない） ----
+  let noticeTimer = 0;
+  function notice(text, err) {
+    const n = $('notice');
+    n.textContent = text; n.classList.toggle('err', !!err); n.classList.remove('hidden');
+    clearTimeout(noticeTimer); noticeTimer = setTimeout(() => n.classList.add('hidden'), err ? 12000 : 6000);
+  }
+  let askDone = null;
+  function ask(text, yes = 'はい', no = 'やめる') {
+    if (askDone) askDone(false);
+    $('ask-text').textContent = text; $('ask-yes').textContent = yes; $('ask-no').textContent = no;
+    $('ask').classList.remove('hidden');
+    return new Promise(res => {
+      const done = v => { if (askDone !== done) return; askDone = null; $('ask').classList.add('hidden'); res(v); };
+      askDone = done;
+      $('ask-yes').onclick = () => done(true);
+      $('ask-no').onclick = () => done(false);
+    });
+  }
+
+  // ---- 画面の切り替え ----
+  const VIEWS = ['status', 'setup', 'transfer', 'backup', 'ai', 'about'];
+  function show(v) {
+    VIEWS.forEach(x => $('view-' + x).classList.toggle('hidden', x !== v));
+    document.querySelectorAll('#tabs button').forEach(b => b.classList.toggle('on', b.dataset.view === v));
+    if (v === 'status') renderStatus();
+    if (v === 'transfer') renderTxItems();
+    window.scrollTo(0, 0);
+  }
+  document.querySelectorAll('#tabs button').forEach(b => { b.onclick = () => show(b.dataset.view); });
+
+  // ---- 状況 ----
+  function readLegacy(k) {
+    let v = lsGet(k);
+    if (v == null) return '';
+    if (/^".*"$/.test(v)) { try { v = JSON.parse(v); } catch (e) { /* そのまま */ } }
+    return String(v || '').trim();
+  }
+  const known = v => Object.values(secrets).includes(v);
+  function legacyFound(a) {
+    const out = { repo: repoSlug(readLegacy(a.legacy.repo)), token: cleanSecret(readLegacy(a.legacy.token)), keys: {} };
+    Object.entries(a.legacy.keys).forEach(([svc, k]) => { const v = cleanSecret(readLegacy(k)); if (v) out.keys[svc] = v; });
+    const newToken = out.token && !known(out.token);
+    const newKeys = Object.keys(out.keys).filter(s => !known(out.keys[s]));
+    return (newToken || newKeys.length) ? { ...out, newToken, newKeys } : null;
+  }
+  function renderLegacy() {
+    const list = $('legacy-list'); list.textContent = '';
+    let any = false;
+    APPS.forEach(a => {
+      const f = legacyFound(a);
+      if (!f) return;
+      any = true;
+      const what = [];
+      if (f.newToken) what.push('トークン' + (f.repo ? `（${f.repo}）` : ''));
+      f.newKeys.forEach(s => what.push(SERVICES[s].name + ' のキー'));
+      const row = el('div', 'row');
+      row.appendChild(el('span', 'grow', `${a.name}：${what.join('、')}`));
+      const b = el('button', 'small', '取り込む');
+      b.onclick = async () => {
+        let n = 0;
+        if (f.newToken && f.repo) { putRepo(f.repo, a.id); putToken({ repo: f.repo, role: 'owner-rw', expires: '' }, f.token); n++; }
+        for (const s of f.newKeys) {
+          const old = ledger.keys.find(x => x.service === s && secrets[x.id]);
+          if (old && !await ask(`${SERVICES[s].name} のキーは、もう登録してあります。${a.name}に保存してあるキーで置き換えますか？`, '置き換える')) continue;
+          putKey({ service: s, expires: '' }, f.keys[s]);
+          n++;
+        }
+        save(); renderStatus();
+        const noRepo = f.newToken && !f.repo ? `${a.name}のトークンは、つなぐリポジトリが分からないので取り込みませんでした。「登録する」で登録してください。` : '';
+        if (n) notice(`${a.name}の分を取り込みました。期限は分からないので「期限不明」になっています。分かれば「登録する」で入れ直してください。` + (noRepo ? '\n' + noRepo : ''), !!noRepo);
+        else if (noRepo) notice(noRepo, true);
+      };
+      row.appendChild(b);
+      list.appendChild(row);
+    });
+    $('legacy').classList.toggle('hidden', !any);
+  }
+  function tokenItem(t) {
+    const li = el('li');
+    const w = el('span', 'what');
+    w.appendChild(el('span', '', `トークン：${ROLES[t.role] ? ROLES[t.role].label : t.role}`));
+    if (t.device) w.appendChild(el('span', 'note', `（${t.device}で登録）`));
+    li.appendChild(w);
+    const r = el('span', 'row');
+    r.appendChild(badge(secrets[t.id] ? stateOf(t.expires) : { cls: 'bad', text: '値がない' }));
+    const chk = el('button', 'small', '確かめる'); chk.onclick = () => checkToken(t); r.appendChild(chk);
+    const del = el('button', 'small', '消す');
+    del.onclick = async () => { if (await ask(`このトークン（${t.repo}・${ROLES[t.role] ? ROLES[t.role].label : t.role}）をこの端末の登録から消しますか？\nGitHub のトークン自体は消えません。`, '消す')) { removeToken(t.id); renderStatus(); } };
+    r.appendChild(del);
+    li.appendChild(r);
+    return li;
+  }
+  function renderStatus() {
+    renderLegacy();
+    const box = $('app-cards'); box.textContent = '';
+    APPS.forEach(a => {
+      const c = el('div', 'card app-card');
+      const head = el('div', 'head');
+      head.appendChild(el('b', '', a.name));
+      const repos = ledger.repos.filter(r => r.app === a.id);
+      const toks = ledger.tokens.filter(t => repos.some(r => sameRepo(r.repo, t.repo)));
+      let st;
+      if (!repos.length) st = { cls: 'none', text: '未作成' };
+      else if (!toks.length) st = { cls: 'soon', text: 'リポジトリのみ' };
+      else {
+        const worst = toks.map(t => stateOf(t.expires)).sort((x, y) => ['bad', 'soon', 'none', 'ok'].indexOf(x.cls) - ['bad', 'soon', 'none', 'ok'].indexOf(y.cls))[0];
+        st = worst.cls === 'bad' ? { cls: 'bad', text: '期限切れあり' } : worst.cls === 'soon' ? { cls: 'soon', text: '期限間近' } : { cls: 'ok', text: 'トークン登録済み' };
+      }
+      head.appendChild(badge(st));
+      c.appendChild(head);
+      const ul = el('ul', 'items');
+      repos.forEach(r => {
+        const li = el('li');
+        li.appendChild(el('span', 'what', `リポジトリ：${r.repo}`));
+        const d = el('button', 'small', '消す');
+        d.onclick = async () => {
+          if (!await ask(`リポジトリ ${r.repo} の登録を消しますか？\nこのリポジトリのトークンの登録も消えます（GitHub のリポジトリとトークン自体は消えません）。`, '消す')) return;
+          ledger.tokens.filter(t => sameRepo(t.repo, r.repo)).forEach(t => removeToken(t.id));
+          ledger.repos = ledger.repos.filter(x => x !== r); save(); renderStatus();
+        };
+        li.appendChild(d);
+        ul.appendChild(li);
+        ledger.tokens.filter(t => sameRepo(t.repo, r.repo)).forEach(t => ul.appendChild(tokenItem(t)));
+      });
+      a.services.forEach(s => {
+        const k = ledger.keys.find(x => x.service === s);
+        const li = el('li');
+        li.appendChild(el('span', 'what', `${SERVICES[s].name} のキー`));
+        li.appendChild(badge(k && secrets[k.id] ? stateOf(k.expires) : { cls: 'none', text: '未登録' }));
+        ul.appendChild(li);
+      });
+      c.appendChild(ul);
+      const go = el('button', 'small', repos.length ? '登録・入れ直し' : '設定する');
+      go.onclick = () => { openSetup({ app: a.id }); };
+      c.appendChild(go);
+      box.appendChild(c);
+    });
+    renderExpiry();
+  }
+  function renderExpiry() {
+    const rows = [
+      ...ledger.tokens.map(t => ({ what: `${t.repo}（${ROLES[t.role] ? ROLES[t.role].label : t.role}）`, exp: t.expires, has: !!secrets[t.id] })),
+      ...ledger.keys.map(k => ({ what: `${SERVICES[k.service] ? SERVICES[k.service].name : k.service} のキー`, exp: k.expires, has: !!secrets[k.id] })),
+    ];
+    const box = $('expiry-list'); box.textContent = '';
+    if (!rows.length) { box.appendChild(el('p', 'note', 'まだ何も登録していません。')); return; }
+    const key = r => r.exp === 'none' ? 1e9 : r.exp ? daysLeft(r.exp) : 1e8;
+    rows.sort((a, b) => key(a) - key(b));
+    const tb = el('table');
+    const hr = el('tr'); ['登録したもの', '期限', '残り'].forEach(h => hr.appendChild(el('th', '', h))); tb.appendChild(hr);
+    rows.forEach(r => {
+      const tr = el('tr');
+      tr.appendChild(el('td', '', r.what));
+      tr.appendChild(el('td', '', r.exp === 'none' ? 'なし' : r.exp || '不明'));
+      const td = el('td', 'num'); td.appendChild(badge(r.has ? stateOf(r.exp) : { cls: 'bad', text: '値がない' })); tr.appendChild(td);
+      tb.appendChild(tr);
+    });
+    box.appendChild(tb);
+  }
+  // トークンでリポジトリが読めるかを GitHub に聞く（値は画面に出さない）
+  async function checkToken(t) {
+    const v = secrets[t.id];
+    if (!v) { notice('このトークンは値がありません。入れ直してください。', true); return; }
+    notice('GitHub に問い合わせています…');
+    try {
+      const r = await fetch(`https://api.github.com/repos/${t.repo}`, { headers: { Authorization: `Bearer ${v}`, Accept: 'application/vnd.github+json', 'X-GitHub-Api-Version': '2022-11-28' } });
+      if (r.ok) {
+        const j = await r.json();
+        const p = j.permissions || {};
+        notice(`使えます：${t.repo} を読めました（${j.private ? '非公開' : '公開'}・${p.push ? '書き込みもできる' : '読むだけ'}）。`);
+      } else if (r.status === 401) notice('使えません：トークンが無効か、期限が切れています。発行し直して入れ直してください。', true);
+      else if (r.status === 404 || r.status === 403) notice(`使えません：このトークンでは ${t.repo} が見えません。発行画面で、このリポジトリを選んだか確かめてください。`, true);
+      else notice(`確かめられませんでした（GitHub の応答 ${r.status}）。`, true);
+    } catch (e) { notice('確かめられませんでした（通信できません）。', true); }
+  }
+
+  // ---- 登録する ----
+  APPS.forEach(a => $('su-app').appendChild(new Option(a.name, a.id)));
+  $('su-app').appendChild(new Option('API キーだけ（アプリを選ばない）', ''));
+  Object.entries(SERVICES).forEach(([k, s]) => $('su-service').appendChild(new Option(s.name, k)));
+  let backUrl = '';
+  function setupFill() {
+    const a = appById($('su-app').value);
+    $('su-github').classList.toggle('hidden', !a);
+    $('su-app-note').textContent = a ? `公開ページ：https://kyunkyunpeachdisco-maker.github.io/${a.path}` : '';
+    if (a) {
+      $('su-repo-name').textContent = a.repoName;
+      $('su-new-repo').href = `https://github.com/new?name=${encodeURIComponent(a.repoName)}&visibility=private`;
+      const r = ledger.repos.find(x => x.app === a.id);
+      $('su-repo').value = r ? r.repo : '';
+      const cur = $('su-role').value;
+      $('su-role').textContent = '';
+      Object.keys(a.roles).forEach(ro => $('su-role').appendChild(new Option(ROLES[ro].label, ro)));
+      if (a.roles[cur]) $('su-role').value = cur;
+      roleFill();
+      // そのアプリが使うサービスを先頭に
+      const svc = $('su-service');
+      if (a.services.length && !a.services.includes(svc.value)) svc.value = a.services[0];
+    }
+    keyFill();
+  }
+  function roleFill() {
+    const a = appById($('su-app').value); if (!a) return;
+    const ro = $('su-role').value, name = a.roles[ro];
+    $('su-pat-name').textContent = name;
+    $('su-new-pat').href = `https://github.com/settings/personal-access-tokens/new?name=${encodeURIComponent(name)}`;
+    $('su-perm').textContent = ROLES[ro].perm;
+    if (!$('su-token-exp').value) $('su-token-exp').value = addDays(90);
+  }
+  function keyFill() {
+    const s = SERVICES[$('su-service').value];
+    $('su-key-url').href = s.url; $('su-key-url').textContent = s.url;
+    $('su-key-note').textContent = s.note;
+    $('su-key').placeholder = s.ph;
+  }
+  $('su-app').onchange = setupFill;
+  $('su-role').onchange = roleFill;
+  $('su-service').onchange = keyFill;
+  $('su-token-noexp').onchange = () => { $('su-token-exp').disabled = $('su-token-noexp').checked; };
+  $('su-save-repo').onclick = () => {
+    const a = appById($('su-app').value), r = repoSlug($('su-repo').value);
+    if (!r) { notice('リポジトリは「ユーザー名/リポジトリ名」の形で入れてください。', true); return; }
+    ledger.repos = ledger.repos.filter(x => !(x.app === a.id && !sameRepo(x.repo, r) && !ledger.tokens.some(t => sameRepo(t.repo, x.repo))));
+    putRepo(r, a.id); save();
+    $('su-repo').value = r;
+    notice(`リポジトリ ${r} を登録しました。続けてトークンを登録してください。`);
+  };
+  $('su-save-token').onclick = async () => {
+    const a = appById($('su-app').value), r = repoSlug($('su-repo').value), v = cleanSecret($('su-token').value);
+    if (!r) { notice('先に「1. データを置くリポジトリ」を入れてください。', true); return; }
+    if (!v) { notice('トークンの形が違います。発行画面に出た github_pat_… をそのまま貼ってください。', true); return; }
+    const noexp = $('su-token-noexp').checked, exp = noexp ? 'none' : $('su-token-exp').value;
+    if (!noexp && !exp) { notice('期限の日付を入れてください（分からなければ「期限なしで発行した」以外のまま、だいたいの日付で）。', true); return; }
+    const ro = $('su-role').value;
+    if (ledger.tokens.some(t => sameRepo(t.repo, r) && t.role === ro && secrets[t.id]) &&
+        !await ask(`${r} の「${ROLES[ro].label}」のトークンは、もう登録してあります。新しいトークンで置き換えますか？`, '置き換える')) return;
+    putRepo(r, a.id);
+    putToken({ repo: r, role: ro, expires: exp }, v);
+    save();
+    $('su-token').value = '';
+    notice(`トークンを登録しました（${r}・${ROLES[ro].label}）。「状況」の［確かめる］で使えるか確かめられます。`);
+    showBack();
+  };
+  $('su-save-key').onclick = async () => {
+    const s = $('su-service').value, v = cleanSecret($('su-key').value);
+    if (!v) { notice('キーの形が違います。取得先に出たキーをそのまま貼ってください。', true); return; }
+    if (ledger.keys.some(k => k.service === s && secrets[k.id]) && !await ask(`${SERVICES[s].name} のキーは、もう登録してあります。置き換えますか？`, '置き換える')) return;
+    putKey({ service: s, expires: $('su-key-exp').value || '' }, v);
+    save();
+    $('su-key').value = '';
+    notice(`${SERVICES[s].name} のキーを登録しました。`);
+    showBack();
+  };
+  function showBack() { $('su-back').classList.toggle('hidden', !backUrl); }
+  // 戻り先は、同じ github.io（と手元の確かめ用の localhost）のページだけ
+  function safeBack(u) {
+    try {
+      const x = new URL(u);
+      if (x.origin === location.origin && (x.protocol === 'https:' || x.hostname === 'localhost' || x.hostname === '127.0.0.1')) return x.href;
+    } catch (e) { /* 使わない */ }
+    return '';
+  }
+  function openSetup({ app, role, service, back } = {}) {
+    if (app !== undefined && [...$('su-app').options].some(o => o.value === app)) $('su-app').value = app;
+    setupFill();
+    if (role && [...$('su-role').options].some(o => o.value === role)) { $('su-role').value = role; roleFill(); }
+    if (service && SERVICES[service]) { $('su-service').value = service; keyFill(); }
+    backUrl = back ? safeBack(back) : '';
+    if (backUrl) $('su-back-link').href = backUrl;
+    showBack();
+    show('setup');
+    if (service && !app) $('su-keys').scrollIntoView();
+  }
+
+  // ---- 暗号（age・合言葉） ----
+  const ALPHA = 'abcdefghjkmnpqrstuvwxyz23456789';
+  const genPass = groups => Array.from({ length: groups }, () => [...crypto.getRandomValues(new Uint8Array(4))].map(b => ALPHA[b % ALPHA.length]).join('')).join('-');
+  async function seal(obj, pass) {
+    const e = new age.Encrypter(); e.setPassphrase(pass);
+    return e.encrypt(JSON.stringify(obj));
+  }
+  async function open(bytes, pass) {
+    const d = new age.Decrypter(); d.addPassphrase(pass);
+    const t = await d.decrypt(bytes, 'text');
+    const o = JSON.parse(t);
+    if (!o || o.kt !== 1) throw new Error('form');
+    return o;
+  }
+  const b64u = bytes => { let s = ''; bytes.forEach(b => { s += String.fromCharCode(b); }); return btoa(s).replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, ''); };
+  const unb64u = s => Uint8Array.from(atob(s.replace(/-/g, '+').replace(/_/g, '/')), c => c.charCodeAt(0));
+  // 貼られたもの（age の文・ターミナルのアドレス・#recv= の中身）から暗号のバイト列を取り出す
+  function toBytes(text) {
+    const t = String(text || '').trim();
+    if (t.includes('BEGIN AGE ENCRYPTED FILE')) return age.armor.decode(t);
+    const m = t.match(/#recv=([A-Za-z0-9_-]+)/);
+    const raw = m ? m[1] : t;
+    if (/^[A-Za-z0-9_-]{40,}$/.test(raw)) return unb64u(raw);
+    throw new Error('form');
+  }
+  // 中身：台帳の項目に値を添えたもの
+  function pack(type, tokenIds, keyIds) {
+    const toks = ledger.tokens.filter(t => tokenIds.includes(t.id) && secrets[t.id]);
+    return {
+      kt: 1, type, from: device(), at: new Date().toISOString(),
+      repos: ledger.repos.filter(r => toks.some(t => sameRepo(t.repo, r.repo)) || type === 'backup'),
+      tokens: toks.map(t => ({ repo: t.repo, role: t.role, expires: t.expires, device: t.device, added: t.added, value: secrets[t.id] })),
+      keys: ledger.keys.filter(k => keyIds.includes(k.id) && secrets[k.id]).map(k => ({ service: k.service, expires: k.expires, device: k.device, added: k.added, value: secrets[k.id] })),
+    };
+  }
+  // 取り込む。同じものに別の値があれば、1件ずつ置き換えてよいか聞く
+  async function merge(o) {
+    let added = 0, replaced = 0, kept = 0;
+    (o.repos || []).forEach(r => { const s = repoSlug(r.repo); if (s && appById(r.app)) putRepo(s, r.app); });
+    for (const t of o.tokens || []) {
+      const repo = repoSlug(t.repo), v = cleanSecret(t.value);
+      if (!repo || !v || !ROLES[t.role]) continue;
+      const old = ledger.tokens.find(x => sameRepo(x.repo, repo) && x.role === t.role);
+      if (old && secrets[old.id] === v) { Object.assign(old, { expires: t.expires || old.expires }); kept++; continue; }
+      if (old && secrets[old.id] && !await ask(`${repo} の「${ROLES[t.role].label}」のトークンは、この端末にも別のものが登録してあります。受け取ったもので置き換えますか？`, '置き換える', 'この端末のを残す')) { kept++; continue; }
+      putToken({ repo, role: t.role, expires: t.expires, device: t.device, added: t.added }, v);
+      if (!ledger.repos.some(r => sameRepo(r.repo, repo))) { const a = APPS.find(x => repo.toLowerCase().endsWith('/' + x.repoName)); if (a) putRepo(repo, a.id); }
+      old ? replaced++ : added++;
+    }
+    for (const k of o.keys || []) {
+      const v = cleanSecret(k.value);
+      if (!SERVICES[k.service] || !v) continue;
+      const old = ledger.keys.find(x => x.service === k.service);
+      if (old && secrets[old.id] === v) { kept++; continue; }
+      if (old && secrets[old.id] && !await ask(`${SERVICES[k.service].name} のキーは、この端末にも別のものが登録してあります。受け取ったもので置き換えますか？`, '置き換える', 'この端末のを残す')) { kept++; continue; }
+      putKey({ service: k.service, expires: k.expires, device: k.device, added: k.added }, v);
+      old ? replaced++ : added++;
+    }
+    save();
+    return { added, replaced, kept };
+  }
+  const mergeText = r => `取り込みました：新しく ${r.added} 件、置き換え ${r.replaced} 件、そのまま ${r.kept} 件。`;
+
+  // ---- 受け渡し ----
+  function renderTxItems() {
+    const box = $('tx-items'); box.textContent = '';
+    const items = [
+      ...ledger.tokens.filter(t => secrets[t.id]).map(t => ({ id: t.id, kind: 't', text: `トークン：${t.repo}（${ROLES[t.role] ? ROLES[t.role].label : t.role}）` })),
+      ...ledger.keys.filter(k => secrets[k.id]).map(k => ({ id: k.id, kind: 'k', text: `${SERVICES[k.service] ? SERVICES[k.service].name : k.service} のキー` })),
+    ];
+    if (!items.length) { box.appendChild(el('p', 'note', '送れるものがありません。先に「登録する」で登録してください。')); return; }
+    items.forEach(i => {
+      const l = el('label', 'pick');
+      const c = el('input'); c.type = 'checkbox'; c.dataset.id = i.id; c.dataset.kind = i.kind;
+      l.append(c, el('span', '', i.text));
+      box.appendChild(l);
+    });
+  }
+  $('tx-gen').onclick = () => { $('tx-pass').value = genPass(4); };
+  $('tx-make').onclick = async () => {
+    const picked = [...document.querySelectorAll('#tx-items input:checked')];
+    if (!picked.length) { notice('送るものに印を付けてください。', true); return; }
+    const pass = $('tx-pass').value.trim();
+    if (pass.length < 8) { notice('合言葉は8文字以上にしてください（［作る］でも作れます）。', true); return; }
+    $('tx-make').disabled = true; notice('暗号にしています…');
+    try {
+      const o = pack('transfer', picked.filter(p => p.dataset.kind === 't').map(p => p.dataset.id), picked.filter(p => p.dataset.kind === 'k').map(p => p.dataset.id));
+      const bytes = await seal(o, pass);
+      $('tx-text').value = age.armor.encode(bytes);
+      const url = location.origin + location.pathname + '#recv=' + b64u(bytes);
+      const box = $('tx-qr'); box.textContent = '';
+      try {
+        const q = qrcode(0, 'L'); q.addData(url); q.make();
+        const img = el('img'); img.alt = '受け取り用の QR'; img.src = q.createDataURL(4, 4);
+        box.appendChild(img);
+      } catch (e) { box.appendChild(el('p', 'note', '選んだものが多くて QR にできません。暗号文で送るか、数を減らしてください。')); }
+      $('tx-out').classList.remove('hidden');
+      notice('暗号にしました。合言葉は、暗号文とは別の道で伝えてください。');
+    } catch (e) { notice('暗号にできませんでした。', true); }
+    $('tx-make').disabled = false;
+  };
+  $('tx-copy').onclick = () => copy($('tx-text').value);
+  async function openInto(text, pass, out) {
+    out.textContent = '';
+    let bytes;
+    try { bytes = toBytes(text); } catch (e) { notice('暗号文の形が違います。全部そのまま貼ってください。', true); return; }
+    if (!pass) { notice('合言葉を入れてください。', true); return; }
+    notice('取り出しています…');
+    let o;
+    try { o = await open(bytes, pass); } catch (e) { notice('取り出せませんでした。合言葉が違うか、暗号文が途中で切れています。', true); return; }
+    const r = await merge(o);
+    out.appendChild(el('p', '', mergeText(r) + (o.from ? `（${o.from}から）` : '')));
+    notice(mergeText(r));
+    renderStatus();
+  }
+  $('rx-open').onclick = async () => { await openInto($('rx-text').value, $('rx-pass').value.trim(), $('rx-result')); $('rx-pass').value = ''; };
+
+  // ---- 書き出し・読み込み ----
+  $('bk-gen').onclick = () => { $('bk-pass').value = genPass(5); };
+  $('bk-make').onclick = async () => {
+    const pass = $('bk-pass').value.trim();
+    if (pass.length < 12) { notice('合言葉は12文字以上にしてください（［作る］でも作れます）。', true); return; }
+    if (!ledger.tokens.length && !ledger.keys.length) { notice('書き出すものがありません。', true); return; }
+    notice('暗号にしています…');
+    try {
+      const bytes = await seal(pack('backup', ledger.tokens.map(t => t.id), ledger.keys.map(k => k.id)), pass);
+      const blob = new Blob([age.armor.encode(bytes)], { type: 'text/plain' });
+      const a = el('a'); a.href = URL.createObjectURL(blob); a.download = `key-terminal-${today()}.age`;
+      document.body.appendChild(a); a.click(); a.remove(); setTimeout(() => URL.revokeObjectURL(a.href), 1000);
+      $('bk-msg').textContent = `書き出しました（key-terminal-${today()}.age）。合言葉は、ファイルとは別の所に控えてください。`;
+      notice('書き出しました。');
+    } catch (e) { notice('書き出せませんでした。', true); }
+  };
+  $('im-open').onclick = async () => {
+    let text = $('im-text').value;
+    const f = $('im-file').files[0];
+    if (f) { if (f.size > 2000000) { notice('ファイルが大きすぎます。', true); return; } text = await f.text(); }
+    await openInto(text, $('im-pass').value.trim(), $('im-result'));
+    $('im-pass').value = '';
+  };
+  $('dev-name').value = device();
+  $('dev-name').onchange = () => { lsSet(DEVICE, $('dev-name').value.trim().slice(0, 40)); };
+
+  // ---- AI に渡す ----
+  function statusObj() {
+    return {
+      terminal: location.origin + location.pathname, updated: new Date().toISOString(), device: device() || null,
+      apps: APPS.map(a => {
+        const repos = ledger.repos.filter(r => r.app === a.id).map(r => r.repo);
+        return {
+          app: a.id, name: a.name, page: `https://kyunkyunpeachdisco-maker.github.io/${a.path}`,
+          dataRepos: repos.map(r => ({
+            repo: r, url: `https://github.com/${r}`,
+            tokens: ledger.tokens.filter(t => sameRepo(t.repo, r)).map(t => ({ role: t.role, permission: ROLES[t.role] ? `Contents: ${ROLES[t.role].perm}` : '', registered: !!secrets[t.id], expires: t.expires || 'unknown', daysLeft: daysLeft(t.expires) })),
+          })),
+          apiKeys: a.services.map(s => { const k = ledger.keys.find(x => x.service === s); return { service: s, registered: !!(k && secrets[k.id]), expires: k ? (k.expires || 'unknown') : null }; }),
+          setupDone: repos.length > 0 && ledger.tokens.some(t => repos.some(r => sameRepo(r, t.repo)) && t.role === 'owner-rw' && secrets[t.id]),
+        };
+      }),
+    };
+  }
+  function statusMd() {
+    const o = statusObj();
+    const L = ['# キー・ターミナルの登録状況', '', `- ターミナル：${o.terminal}`, `- 作った日時：${o.updated}${o.device ? `（${o.device}）` : ''}`, '- トークンやキーの値は入っていない。値を会話で尋ねないこと', ''];
+    o.apps.forEach(a => {
+      L.push(`## ${a.name}（${a.app}）`, `- 公開ページ：${a.page}`, `- セットアップ：${a.setupDone ? '完了' : '未完了'}`);
+      if (!a.dataRepos.length) L.push('- データのリポジトリ：未登録');
+      a.dataRepos.forEach(r => {
+        L.push(`- データのリポジトリ：${r.repo}（${r.url}）`);
+        if (!r.tokens.length) L.push('  - トークン：未登録');
+        r.tokens.forEach(t => L.push(`  - トークン（${t.role}・${t.permission}）：${t.registered ? '登録済み' : '値がない'}・期限 ${t.expires}${t.daysLeft != null ? `（あと${t.daysLeft}日）` : ''}`));
+      });
+      a.apiKeys.forEach(k => L.push(`- ${k.service} の API キー：${k.registered ? `登録済み・期限 ${k.expires}` : '未登録'}`));
+      L.push('');
+    });
+    return L.join('\n');
+  }
+  $('ai-md').onclick = () => { $('ai-status').value = statusMd(); };
+  $('ai-json').onclick = () => { $('ai-status').value = JSON.stringify(statusObj(), null, 2); };
+  $('ai-status-copy').onclick = () => copy($('ai-status').value);
+  APPS.forEach(a => $('ai-app').appendChild(new Option(a.name, a.id)));
+  $('ai-setup-make').onclick = () => {
+    const a = appById($('ai-app').value), owner = $('ai-owner').value.trim();
+    if (!/^[A-Za-z0-9-]{1,39}$/.test(owner)) { notice('GitHub のユーザー名を入れてください。', true); return; }
+    const repo = `${owner}/${a.repoName}`;
+    $('ai-setup').value = [
+      `「${a.name}」のデータを置くリポジトリを、GitHub に作ってください。`,
+      '',
+      `- 名前：${repo}`,
+      '- 公開範囲：非公開（private）にする。公開にはしない',
+      '- 同じ名前のリポジトリがすでにあれば、作らずにそう知らせる',
+      '- 中身：README.md を1つだけ入れる（空のリポジトリはブランチがなく、アプリが書き込めないため）。README には「' + a.name + '（https://kyunkyunpeachdisco-maker.github.io/' + a.path + '）のデータを置くリポジトリ。アプリが読み書きする」とだけ書く',
+      '- CLAUDE.md は作らない（アプリが初めて保存するときに、データの説明を書いた CLAUDE.md を自分で作るため）',
+      `- gh が使えるなら：gh repo create ${repo} --private --add-readme`,
+      '',
+      'してはいけないこと',
+      '- トークン（Personal Access Token）の発行。GitHub にそのための仕組みがないので、ユーザーが行う',
+      '- トークンや API キーの値を会話で尋ねること',
+      '',
+      `作り終えたら、ユーザーに「キー・ターミナル（https://kyunkyunpeachdisco-maker.github.io/key-terminal/#setup?app=${a.id}）の『登録する』で、リポジトリ ${repo} を入れて、トークンを発行・登録してください」と伝える。`,
+    ].join('\n');
+  };
+  $('ai-setup-copy').onclick = () => copy($('ai-setup').value);
+
+  async function copy(text) {
+    if (!text) return;
+    try { await navigator.clipboard.writeText(text); notice('コピーしました。'); }
+    catch (e) { notice('コピーできませんでした。文を長押しして選んでください。', true); }
+  }
+
+  // ---- 入口（アドレスの # で始める） ----
+  function route() {
+    const h = location.hash;
+    if (h.startsWith('#recv=')) {
+      $('rx-text').value = location.origin + location.pathname + h;
+      history.replaceState(null, '', location.pathname + location.search);   // 暗号文を履歴に残さない
+      show('transfer');
+      notice('暗号文を受け取りました。送った人から聞いた合言葉を入れて［取り出す］を押してください。');
+      $('rx-pass').focus();
+      return;
+    }
+    if (h.startsWith('#setup')) {
+      const p = new URLSearchParams(h.split('?')[1] || '');
+      history.replaceState(null, '', location.pathname + location.search);
+      openSetup({ app: p.get('app') || undefined, role: p.get('role'), service: p.get('service'), back: p.get('back') });
+      return;
+    }
+    const v = h.slice(1);
+    if (VIEWS.includes(v)) show(v);
+  }
+  window.addEventListener('hashchange', route);
+
+  $('version').textContent = APP_VERSION.startsWith('__') ? '開発版' : APP_VERSION;
+  setupFill();
+  renderStatus();
+  route();
+})();

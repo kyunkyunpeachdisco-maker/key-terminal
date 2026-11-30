@@ -6,7 +6,7 @@
  */
 (function () {
   'use strict';
-  const APP_VERSION = 'v0.1.0';
+  const APP_VERSION = 'v0.1.1';
   const { age, qrcode } = window.KTVendor;
   const $ = id => document.getElementById(id);
   const el = (tag, cls, text) => { const e = document.createElement(tag); if (cls) e.className = cls; if (text != null) e.textContent = text; return e; };
@@ -41,6 +41,11 @@
     { id: 'ohire', name: 'Ohire', path: 'ohire/', repoName: 'ohire-data',
       roles: { 'owner-rw': 'ohire' }, services: ['anthropic', 'openai', 'gemini', 'groq'],
       legacy: { repo: 'ohire-data_repo', token: 'ohire-github_pat', keys: { anthropic: 'ohire-apikey_anthropic', openai: 'ohire-apikey_openai', gemini: 'ohire-apikey_gemini', groq: 'ohire-apikey_groq' } } },
+    { id: 'joining-the-living-dead', name: 'Joining the Living Dead', path: 'joining-the-living-dead/', repoName: 'joining-the-living-dead-work',
+      roles: { 'owner-rw': 'joining-the-living-dead' }, services: [],
+      perms: { 'owner-rw': ['Contents', 'Issues'] },
+      access: '上の作業用リポジトリを選ぶ（リンクで公開するなら、公開用のリポジトリ joining-the-living-dead-share も）',
+      legacy: { repo: 'jtld-election-gh-repo', token: 'jtld-election-gh-pat', keys: {} } },
     { id: 'note-analyzer', name: 'note アナライザー', path: 'note-analyzer/', repoName: 'note-analyzer-data',
       roles: { 'owner-rw': 'note-analyzer' }, services: ['gemini', 'anthropic'],
       legacy: { repo: 'note-analyzer-repo-slug', token: 'note-analyzer-github-pat', keys: { gemini: 'gemini-api-key', anthropic: 'anthropic-api-key' } } },
@@ -320,7 +325,15 @@
     const ro = $('su-role').value, name = a.roles[ro];
     $('su-pat-name').textContent = name;
     $('su-new-pat').href = `https://github.com/settings/personal-access-tokens/new?name=${encodeURIComponent(name)}`;
-    $('su-perm').textContent = ROLES[ro].perm;
+    const box = $('su-perm'); box.textContent = '';
+    const names = (a.perms && a.perms[ro]) || ['Contents'];
+    names.forEach((n, i) => { if (i) box.appendChild(document.createTextNode(' と ')); box.appendChild(el('code', '', n)); });
+    box.appendChild(document.createTextNode(names.length > 1 ? ' を、どちらも ' : ' を '));
+    box.appendChild(el('code', '', ROLES[ro].perm));
+    box.appendChild(document.createTextNode(' にする'));
+    const acc = $('su-access');
+    if (a.access) acc.textContent = a.access;
+    else { acc.textContent = '上のリポジトリ'; acc.appendChild(el('b', '', 'だけ')); acc.appendChild(document.createTextNode('を選ぶ')); }
     if (!$('su-token-exp').value) $('su-token-exp').value = addDays(90);
   }
   function keyFill() {
@@ -541,7 +554,7 @@
           app: a.id, name: a.name, page: `https://kyunkyunpeachdisco-maker.github.io/${a.path}`,
           dataRepos: repos.map(r => ({
             repo: r, url: `https://github.com/${r}`,
-            tokens: ledger.tokens.filter(t => sameRepo(t.repo, r)).map(t => ({ role: t.role, permission: ROLES[t.role] ? `Contents: ${ROLES[t.role].perm}` : '', registered: !!secrets[t.id], expires: t.expires || 'unknown', daysLeft: daysLeft(t.expires) })),
+            tokens: ledger.tokens.filter(t => sameRepo(t.repo, r)).map(t => ({ role: t.role, permission: ROLES[t.role] ? ((a.perms && a.perms[t.role]) || ['Contents']).map(n => `${n}: ${ROLES[t.role].perm}`).join(', ') : '', registered: !!secrets[t.id], expires: t.expires || 'unknown', daysLeft: daysLeft(t.expires) })),
           })),
           apiKeys: a.services.map(s => { const k = ledger.keys.find(x => x.service === s); return { service: s, registered: !!(k && secrets[k.id]), expires: k ? (k.expires || 'unknown') : null }; }),
           setupDone: repos.length > 0 && ledger.tokens.some(t => repos.some(r => sameRepo(r, t.repo)) && t.role === 'owner-rw' && secrets[t.id]),

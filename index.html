@@ -81,8 +81,8 @@
       <ol>
         <li><a id="su-new-pat" target="_blank" rel="noopener">トークンの発行画面</a>を開く（Token name に <code id="su-pat-name"></code> が入力済み）</li>
         <li>Expiration：<code>90 days</code> か <code>Custom</code> で1年後（切れたら作り直してここに入れ直すだけです）</li>
-        <li>Repository access：<code>Only select repositories</code> を選び、上のリポジトリ<b>だけ</b>を選ぶ</li>
-        <li>Repository permissions：<code>Contents</code> を <code id="su-perm"></code> にする（ほかは触らない）</li>
+        <li>Repository access：<code>Only select repositories</code> を選び、<span id="su-access">上のリポジトリ<b>だけ</b>を選ぶ</span></li>
+        <li>Repository permissions：<span id="su-perm"></span>（ほかは触らない）</li>
         <li>「Generate token」を押し、出た <code>github_pat_…</code> をコピーする</li>
       </ol>
       <p class="warn">発行画面を閉じると、トークンは二度と表示されません。コピーしてから閉じてください。</p>

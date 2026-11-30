@@ -3,7 +3,7 @@
 <head>
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self'; style-src 'self'; img-src 'self' data:; connect-src https://api.github.com; base-uri 'none'; form-action 'none'">
+<meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self'; style-src 'self'; img-src 'self' data:; connect-src https://api.github.com wss://game-relay.game-relay-worker.workers.dev; base-uri 'none'; form-action 'none'">
 <meta name="referrer" content="no-referrer">
 <title>キー・ターミナル - アプリのトークンとキーを1か所で</title>
 <meta name="description" content="本当にあった怖いスープ・ドライブワイプ・電脳都市などで使う、データのリポジトリ・GitHub トークン・API キーを1か所で登録し、期限を見張り、端末の間で暗号にして受け渡すページ。">
@@ -117,7 +117,32 @@
 
   <!-- 受け渡し -->
   <section id="view-transfer" class="hidden">
+    <div id="sd-card" class="card hidden">
+      <h2>この端末から送る</h2>
+      <p>受け取りを始めた画面へ、選んだものを暗号にして送ります。中継のサーバーが見るのは暗号にしたものだけです。</p>
+      <p class="warn">送るのは、<b>あなたが自分で出した</b>受け取りのアドレス（あなたの別の端末か、あなたが頼んだ AI の画面）のときだけにしてください。このアドレスは誰でも作れます。</p>
+      <div id="sd-items"></div>
+      <div class="row"><button id="sd-all" class="small">全部選ぶ</button><button id="sd-none" class="small">全部外す</button></div>
+      <button id="sd-go" class="primary">送る</button>
+      <p id="sd-state" class="note"></p>
+    </div>
     <div class="card">
+      <h2>ほかの端末から受け取る</h2>
+      <p>この画面で受け取りを始めると、送ってもらうためのアドレスが出ます。トークンやキーが入っている端末で、そのアドレスを開いて送ってください（QR はカメラで読めます）。</p>
+      <p class="note">端末を替えるときは、古い端末で［全部選ぶ］にして送れば、全部移ります。AI が開いている画面に入れたいときも、AI にこの画面を開いてもらい、出たアドレスをあなたの端末で開きます。</p>
+      <button id="rv-start" class="primary">受け取りを始める</button>
+      <div id="rv-box" class="hidden">
+        <p class="note">次のアドレスを、送る端末で開いてください。15分のあいだ、1回だけ使えます。</p>
+        <div id="rv-qr" class="qr"></div>
+        <p class="note"><a id="rv-link" target="_blank" rel="noopener noreferrer"></a></p>
+        <div class="row"><button id="rv-copy" class="small">アドレスをコピー</button><button id="rv-stop" class="small">やめる</button></div>
+      </div>
+      <p id="rv-state" class="note"></p>
+      <p id="rv-back" class="hidden"><a id="rv-back-link">アプリに戻る</a></p>
+    </div>
+    <details id="pp" class="card">
+      <summary>合言葉で暗号にして渡す（中継のサーバーを使わない）</summary>
+    <div>
       <h2>送る</h2>
       <p>選んだトークンやキーを合言葉で暗号にします。受け取る端末で、同じ合言葉を入れると取り出せます。</p>
       <div id="tx-items"></div>
@@ -145,6 +170,7 @@
       <button id="rx-open" class="primary">取り出す</button>
       <div id="rx-result"></div>
     </div>
+    </details>
   </section>
 
   <!-- 書き出し -->
@@ -228,6 +254,7 @@
 </div>
 
 <script src="vendor.js"></script>
+<script src="secret-receive.js"></script>
 <script src="app.js"></script>
 </body>
 </html>

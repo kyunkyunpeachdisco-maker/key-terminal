@@ -6,7 +6,7 @@
  */
 (function () {
   'use strict';
-  const APP_VERSION = 'v0.1.1';
+  const APP_VERSION = 'v0.2.0';
   const { age, qrcode } = window.KTVendor;
   const $ = id => document.getElementById(id);
   const el = (tag, cls, text) => { const e = document.createElement(tag); if (cls) e.className = cls; if (text != null) e.textContent = text; return e; };
@@ -611,13 +611,140 @@
     catch (e) { notice('コピーできませんでした。文を長押しして選んでください。', true); }
   }
 
+  // ---- ほかの端末とのやり取り（中継役 game-relay 経由。中継役が見るのは暗号にしたものだけ） ----
+  // 受け取る側：secret-receive.js（game-relay の部品の写し）で待ち、送る側のアドレス（このページ #s=…&k=…&f=bundle）を出す
+  // 送る側：そのアドレスで開いたこのページ。選んだもの（全部も可）を、受け取る側の鍵で暗号にして送る
+  const RELAY = 'wss://game-relay.game-relay-worker.workers.dev';
+  const RELAY_APP = 'key-terminal';
+  const BUNDLE = [{ k: 'bundle', kind: 'bundle', label: '登録簿' }];
+  let rvStop = null, rvLink = '';
+  function rvState(text, kind) {
+    $('rv-state').textContent = text;
+    $('rv-state').className = kind === 'err' || kind === 'warn' ? 'warn' : 'note';
+    if (kind) { $('rv-box').classList.add('hidden'); rvLink = ''; }   // もう使えないアドレスは消す
+  }
+  function startReceive(back) {
+    if (rvStop) rvStop();
+    $('rv-box').classList.add('hidden'); $('rv-back').classList.add('hidden');
+    const b = back ? safeBack(back) : '';
+    rvStop = window.secretReceive({
+      app: RELAY_APP, page: './', fields: BUNDLE, minutes: 15,
+      onLink: url => {
+        rvLink = url;
+        const a = $('rv-link'); a.href = url; a.textContent = url;
+        const box = $('rv-qr'); box.textContent = '';
+        try { const q = qrcode(0, 'L'); q.addData(url); q.make(); const img = el('img'); img.alt = '送ってもらうための QR'; img.src = q.createDataURL(4, 4); box.appendChild(img); } catch (e) { /* QR にできなくても、アドレスで送れる */ }
+        $('rv-box').classList.remove('hidden');
+      },
+      onState: rvState,
+      onGot: async v => {
+        let o;
+        try { o = JSON.parse(v.bundle); } catch (e) { throw new Error('中身が読めません'); }
+        if (!o || o.kt !== 1) throw new Error('中身の形が違います');
+        const r = await merge(o);
+        renderStatus();
+        if (b) { $('rv-back-link').href = b; $('rv-back').classList.remove('hidden'); }
+        return mergeText(r) + (o.from ? `（${o.from}から）` : '');
+      },
+    });
+  }
+  $('rv-start').onclick = () => startReceive('');
+  $('rv-stop').onclick = () => { if (rvStop) rvStop(); rvStop = null; rvState('受け取りをやめました。', 'warn'); };
+  $('rv-copy').onclick = () => copy(rvLink);
+
+  // 送る側
+  const SEND_SS = 'key-terminal-send';
+  let sendTo = null;   // { room, k }
+  const b64uBuf = buf => b64u(new Uint8Array(buf));
+  function renderSdItems() {
+    const box = $('sd-items'); box.textContent = '';
+    const items = [
+      ...ledger.tokens.filter(t => secrets[t.id]).map(t => ({ id: t.id, kind: 't', text: `トークン：${t.repo}（${ROLES[t.role] ? ROLES[t.role].label : t.role}）` })),
+      ...ledger.keys.filter(k => secrets[k.id]).map(k => ({ id: k.id, kind: 'k', text: `${SERVICES[k.service] ? SERVICES[k.service].name : k.service} のキー` })),
+    ];
+    if (!items.length) { box.appendChild(el('p', 'note', 'この端末には、送れるものがありません。')); return; }
+    // 印は付けずに出す（このアドレスは誰でも作れるので、押すだけで渡る作りにしない）
+    items.forEach(i => {
+      const l = el('label', 'pick');
+      const c = el('input'); c.type = 'checkbox'; c.dataset.id = i.id; c.dataset.kind = i.kind; c.autocomplete = 'off'; c.checked = false;
+      l.append(c, el('span', '', i.text));
+      box.appendChild(l);
+    });
+  }
+  function enterSend(hash) {
+    const q = new URLSearchParams(hash);
+    const room = q.get('s') || '', k = q.get('k') || '', f = q.get('f') || '';
+    history.replaceState(null, '', location.pathname + location.search);   // 鍵を、アドレス欄と履歴に残さない
+    if (!new RegExp('^' + RELAY_APP + '-secret-[a-f0-9]{24}$').test(room) || !/^[A-Za-z0-9_-]{80,100}$/.test(k) || f !== 'bundle') {
+      show('transfer'); notice('受け取りのアドレスが、途中で切れています。受け取る画面で、もう一度アドレスを出してください。', true); return;
+    }
+    sendTo = { room, k };
+    try { sessionStorage.setItem(SEND_SS, hash); } catch (e) { /* 読み込み直すと消えるだけ */ }
+    show('transfer');
+    $('sd-card').classList.remove('hidden');
+    $('sd-state').textContent = ''; $('sd-go').disabled = false;
+    renderSdItems();
+  }
+  const sdPick = on => document.querySelectorAll('#sd-items input').forEach(c => { c.checked = on; });
+  $('sd-all').onclick = () => sdPick(true);
+  $('sd-none').onclick = () => sdPick(false);
+  $('sd-go').onclick = async () => {
+    if (!sendTo) return;
+    const picked = [...document.querySelectorAll('#sd-items input:checked')];
+    if (!picked.length) { $('sd-state').textContent = '送るものに印を付けてください（端末を替えるときは［全部選ぶ］）。'; return; }
+    const all = picked.length === document.querySelectorAll('#sd-items input').length;
+    const o = pack(all ? 'backup' : 'transfer', picked.filter(p => p.dataset.kind === 't').map(p => p.dataset.id), picked.filter(p => p.dataset.kind === 'k').map(p => p.dataset.id));
+    $('sd-go').disabled = true; $('sd-state').textContent = '送っています…';
+    const { room, k } = sendTo, te = new TextEncoder(), ECDH = { name: 'ECDH', namedCurve: 'P-256' };
+    const end = (t, bad) => { $('sd-state').textContent = t; $('sd-go').disabled = !bad; };
+    try {
+      // 受け取る側（secret-receive.js）と同じ作り：ECDH → HKDF-SHA256（部屋の名前と使い道の名前を混ぜる）→ AES-GCM
+      const peer = await crypto.subtle.importKey('raw', unb64u(k), ECDH, false, []);
+      const eph = await crypto.subtle.generateKey(ECDH, false, ['deriveBits']);
+      const bits = await crypto.subtle.deriveBits({ name: 'ECDH', public: peer }, eph.privateKey, 256);
+      const ikm = await crypto.subtle.importKey('raw', bits, 'HKDF', false, ['deriveKey']);
+      const key = await crypto.subtle.deriveKey({ name: 'HKDF', hash: 'SHA-256', salt: te.encode(room), info: te.encode('app-secret v1 ' + RELAY_APP) }, ikm, { name: 'AES-GCM', length: 256 }, false, ['encrypt']);
+      const iv = crypto.getRandomValues(new Uint8Array(12));
+      const msg = { v: 1, e: b64uBuf(await crypto.subtle.exportKey('raw', eph.publicKey)), i: b64u(iv), c: b64uBuf(await crypto.subtle.encrypt({ name: 'AES-GCM', iv, additionalData: te.encode(room) }, key, te.encode(JSON.stringify({ bundle: JSON.stringify(o) })))) };
+      const ws = new WebSocket(RELAY + '/room/' + room + '?role=guest');
+      let fin = false, limit = 0;
+      const GONE = '受け取る画面が、もう待っていません（やめたか、もう受け取っています）。受け取る画面で、もう一度アドレスを出してください。';
+      const done = (t, bad) => { if (fin) return; fin = true; clearTimeout(limit); end(t, bad); try { ws.close(); } catch (e) { /* 閉じるだけ */ } };
+      limit = setTimeout(() => done(GONE, true), 20000);
+      ws.onmessage = ev => {
+        const m = String(ev.data);
+        if (m[0] === 'c') { try { const c = JSON.parse(m.slice(1)); if (c.t === 'open') ws.send('d' + JSON.stringify(msg)); else if (c.t === 'error' || c.t === 'close') done(GONE, true); } catch (e) { /* 読めない知らせは捨てる */ } return; }
+        if (m[0] === 'd') {
+          let r = {}; try { r = JSON.parse(m.slice(1)); } catch (e) { /* 下で失敗として扱う */ }
+          if (r.ok) {
+            sendTo = null; try { sessionStorage.removeItem(SEND_SS); } catch (e) { /* なくてよい */ }
+            sdPick(false); $('sd-go').disabled = true;
+            done(`送りました（${picked.length}件）。受け取った画面で、結果を確かめてください。`);
+          } else if (r.why === 'save') done('届きましたが、受け取る画面で保存できませんでした。受け取る画面の様子を見て、もう一度アドレスを出してもらってください。', true);
+          else done('受け取る画面が、送ったものを読めませんでした。もう一度アドレスを出してもらってください。', true);
+        }
+      };
+      ws.onerror = () => done('中継のサーバーにつながりません。つながりやすい所で、もう一度送ってください。', true);
+      ws.onclose = ev => done(ev && ev.code >= 4000 ? GONE : '返事が来る前に、中継のサーバーとの接続が切れました。もう一度送ってください。', true);
+    } catch (e) { end('送れませんでした。受け取る画面で、もう一度アドレスを出してもらってください。', true); }
+  };
+
   // ---- 入口（アドレスの # で始める） ----
   function route() {
     const h = location.hash;
+    if (h.startsWith('#s=')) { enterSend(h.slice(1)); return; }
+    if (h.startsWith('#receive')) {
+      const p = new URLSearchParams(h.split('?')[1] || '');
+      history.replaceState(null, '', location.pathname + location.search);
+      show('transfer');
+      startReceive(p.get('back') || '');
+      return;
+    }
     if (h.startsWith('#recv=')) {
       $('rx-text').value = location.origin + location.pathname + h;
       history.replaceState(null, '', location.pathname + location.search);   // 暗号文を履歴に残さない
       show('transfer');
+      $('pp').open = true;   // 合言葉の受け渡しは折りたたんであるので、開いて見せる
       notice('暗号文を受け取りました。送った人から聞いた合言葉を入れて［取り出す］を押してください。');
       $('rx-pass').focus();
       return;
@@ -636,5 +763,8 @@
   $('version').textContent = APP_VERSION.startsWith('__') ? '開発版' : APP_VERSION;
   setupFill();
   renderStatus();
-  route();
+  // 送る途中で、発行の画面などへ行って戻ってタブが読み込み直されたら、同じ送り先の続きから
+  let resumeSend = '';
+  try { resumeSend = location.hash ? '' : sessionStorage.getItem(SEND_SS) || ''; } catch (e) { /* なくてよい */ }
+  if (resumeSend) enterSend(resumeSend); else route();
 })();

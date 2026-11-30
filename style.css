@@ -63,3 +63,5 @@ td.num { text-align: right; white-space: nowrap; }
   .card { padding: 12px; }
   .notice { top: 70px; }
 }
+details.card > summary { cursor: pointer; font-weight: bold; font-size: 15px; }
+details.card[open] > summary { margin-bottom: 8px; }

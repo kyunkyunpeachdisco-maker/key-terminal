@@ -6,7 +6,7 @@
  */
 (function () {
   'use strict';
-  const APP_VERSION = 'v0.2.0';
+  const APP_VERSION = 'v0.2.1';
   const { age, qrcode } = window.KTVendor;
   const $ = id => document.getElementById(id);
   const el = (tag, cls, text) => { const e = document.createElement(tag); if (cls) e.className = cls; if (text != null) e.textContent = text; return e; };
@@ -35,7 +35,7 @@
     { id: 'drive-wipe', name: 'ドライブワイプ', path: 'drive-wipe/', repoName: 'drive-wipe-data',
       roles: { 'owner-rw': 'drive-wipe' }, services: ['gemini', 'youtube', 'gtts'],
       legacy: { repo: 'drive-wipe-data-repo', token: 'drive-wipe-github-pat', keys: { gemini: 'drive-wipe-gemini-api-key', youtube: 'drive-wipe-yt-api-key', gtts: 'drive-wipe-gtts-api-key' } } },
-    { id: 'stock-defense', name: '電脳都市', path: 'stock-defense/', repoName: 'stock-defense-records',
+    { id: 'stock-defense', name: '電脳都市', path: 'stock-defense/', repoName: 'stock-defense-data',
       roles: { 'owner-rw': 'stock-defense' }, services: [],
       legacy: { repo: 'stock-defense-data-repo', token: 'stock-defense-github-pat', keys: {} } },
     { id: 'ohire', name: 'Ohire', path: 'ohire/', repoName: 'ohire-data',

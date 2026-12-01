@@ -79,12 +79,11 @@
         <select id="su-role"></select>
       </label>
       <ol>
-        <li><a id="su-new-pat" target="_blank" rel="noopener">トークンの発行画面</a>を開く（Token name に <code id="su-pat-name"></code> が入力済み）</li>
-        <li>Expiration：<code>90 days</code> か <code>Custom</code> で1年後（切れたら作り直してここに入れ直すだけです）</li>
-        <li>Repository access：<code>Only select repositories</code> を選び、<span id="su-access">上のリポジトリ<b>だけ</b>を選ぶ</span></li>
-        <li>Repository permissions：<span id="su-perm"></span>（ほかは触らない）</li>
+        <li><a id="su-new-pat" target="_blank" rel="noopener">トークンの発行画面</a>を開く。名前（<code id="su-pat-name"></code>）・期限（90日）・権限（<span id="su-perm"></span>）が入った状態で開きます</li>
+        <li>残りは、Repository access で <code>Only select repositories</code> を選び、<span id="su-access">上のリポジトリ<b>だけ</b>を選ぶ</span>ことだけです</li>
         <li>「Generate token」を押し、出た <code>github_pat_…</code> をコピーする</li>
       </ol>
+      <p class="note">期限が切れたら、同じリンクから作り直して、ここに入れ直すだけです。</p>
       <p class="warn">発行画面を閉じると、トークンは二度と表示されません。コピーしてから閉じてください。</p>
       <label>トークン
         <input id="su-token" type="password" autocomplete="off" spellcheck="false" placeholder="github_pat_…">
@@ -99,6 +98,8 @@
 
     <div id="su-keys" class="card">
       <h2>API キー</h2>
+      <div id="su-key-use"></div>
+      <div id="su-key-form">
       <label>サービス
         <select id="su-service"></select>
       </label>
@@ -111,6 +112,7 @@
         <input id="su-key-exp" type="date">
       </label>
       <button id="su-save-key" class="primary">キーを登録する</button>
+      </div>
     </div>
     <p id="su-back" class="hidden"><a id="su-back-link">アプリに戻る</a></p>
   </section>

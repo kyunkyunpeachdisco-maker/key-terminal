@@ -21,6 +21,9 @@ label.check { display: flex; align-items: center; gap: 6px; color: var(--ink); }
 input[type=text], input[type=password], input[type=date], select, textarea {
   display: block; width: 100%; margin-top: 4px; font-size: 16px; padding: 8px 10px; border: 1px solid var(--line); border-radius: 8px; background: var(--bg); color: var(--ink); font-family: inherit;
 }
+input[type=date] { -webkit-appearance: none; appearance: none; min-width: 0; max-width: 100%; min-height: 42px; text-align: left; }
+input[type=date]::-webkit-date-and-time-value { text-align: left; }
+label { min-width: 0; }
 textarea { font-family: ui-monospace, Menlo, Consolas, monospace; font-size: 13px; }
 textarea[readonly] { font-size: 13px; }
 input[type=checkbox] { width: 18px; height: 18px; }

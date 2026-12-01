@@ -6,7 +6,7 @@
  */
 (function () {
   'use strict';
-  const APP_VERSION = 'v0.2.2';
+  const APP_VERSION = 'v0.2.3';
   const { age, qrcode } = window.KTVendor;
   const $ = id => document.getElementById(id);
   const el = (tag, cls, text) => { const e = document.createElement(tag); if (cls) e.className = cls; if (text != null) e.textContent = text; return e; };
@@ -31,26 +31,29 @@
     { id: 'honkowa-soup', name: '本当にあった怖いスープ', path: 'honkowa-soup/', repoName: 'honkowa-soup-data',
       roles: { 'owner-rw': 'honkowa-soup', 'friend-ro': 'honkowa-soup-friends', 'friend-rw': 'honkowa-soup-friends-write' },
       services: ['gemini', 'groq'],
+      // キーごとの使い道（#18）。need：必須か任意か（いつ要るか）
+      keyUse: { gemini: { need: 'AI が審判のとき（AI と遊ぶとき）は必須', what: 'AI の審判に使います。' },
+                groq: { need: '任意', what: 'Gemini の回数が足りないときの予備に使います。' } },
+      keyNone: '人どうしで遊ぶ（誰か1人が出題者になる）なら、API キーは要りません。',
       legacy: { repo: 'honkowa-soup-data-repo', token: 'honkowa-soup-github-pat', keys: { gemini: 'honkowa-soup-gemini-api-key', groq: 'honkowa-soup-groq-api-key' } } },
     { id: 'drive-wipe', name: 'ドライブワイプ', path: 'drive-wipe/', repoName: 'drive-wipe-data',
       roles: { 'owner-rw': 'drive-wipe' }, services: ['gemini', 'youtube', 'gtts'],
+      keyUse: { gemini: { need: '必須', what: '動画の解析と台本づくり、Gemini の声での読み上げに使います。' },
+                youtube: { need: '任意', what: '動画のコメントを読み上げるときだけ使います。' },
+                gtts: { need: '任意', what: '読み上げを Google Cloud の声にするときだけ使います。' } },
       legacy: { repo: 'drive-wipe-data-repo', token: 'drive-wipe-github-pat', keys: { gemini: 'drive-wipe-gemini-api-key', youtube: 'drive-wipe-yt-api-key', gtts: 'drive-wipe-gtts-api-key' } } },
     { id: 'stock-defense', name: 'Stock Defenders', path: 'stock-defense/', repoName: 'stock-defense-data',
       roles: { 'owner-rw': 'stock-defense' }, services: [],
       legacy: { repo: 'stock-defense-data-repo', token: 'stock-defense-github-pat', keys: {} } },
-    { id: 'ohire', name: 'Ohire', path: 'ohire/', repoName: 'ohire-data',
-      roles: { 'owner-rw': 'ohire' }, services: ['anthropic', 'openai', 'gemini', 'groq'],
-      legacy: { repo: 'ohire-data_repo', token: 'ohire-github_pat', keys: { anthropic: 'ohire-apikey_anthropic', openai: 'ohire-apikey_openai', gemini: 'ohire-apikey_gemini', groq: 'ohire-apikey_groq' } } },
     { id: 'joining-the-living-dead', name: 'Joining the Living Dead', path: 'joining-the-living-dead/', repoName: 'joining-the-living-dead-work',
       roles: { 'owner-rw': 'joining-the-living-dead' }, services: [],
       perms: { 'owner-rw': ['Contents', 'Issues'] },
       access: '上の作業用リポジトリを選ぶ（リンクで公開するなら、公開用のリポジトリ joining-the-living-dead-share も）',
       legacy: { repo: 'jtld-election-gh-repo', token: 'jtld-election-gh-pat', keys: {} } },
-    { id: 'note-analyzer', name: 'note アナライザー', path: 'note-analyzer/', repoName: 'note-analyzer-data',
-      roles: { 'owner-rw': 'note-analyzer' }, services: ['gemini', 'anthropic'],
-      legacy: { repo: 'note-analyzer-repo-slug', token: 'note-analyzer-github-pat', keys: { gemini: 'gemini-api-key', anthropic: 'anthropic-api-key' } } },
   ];
   const appById = id => APPS.find(a => a.id === id);
+  // 一覧から外したアプリ（#20）。この端末に前の登録が残っていれば、状況タブに「一覧から外したアプリ」として出し、消せるようにする（消すまでは残る）
+  const RETIRED = [{ id: 'ohire', name: 'Ohire' }, { id: 'note-analyzer', name: 'note アナライザー' }];
 
   // ---- 保存 ----
   const LEDGER = 'key-terminal-ledger', SECRETS = 'key-terminal-secrets', DEVICE = 'key-terminal-device';
@@ -215,10 +218,11 @@
   function renderStatus() {
     renderLegacy();
     const box = $('app-cards'); box.textContent = '';
-    APPS.forEach(a => {
+    const gone = RETIRED.filter(a => ledger.repos.some(r => r.app === a.id)).map(a => ({ ...a, retired: true, services: [] }));
+    [...APPS, ...gone].forEach(a => {
       const c = el('div', 'card app-card');
       const head = el('div', 'head');
-      head.appendChild(el('b', '', a.name));
+      head.appendChild(el('b', '', a.name + (a.retired ? '（一覧から外したアプリ）' : '')));
       const repos = ledger.repos.filter(r => r.app === a.id);
       const toks = ledger.tokens.filter(t => repos.some(r => sameRepo(r.repo, t.repo)));
       let st;
@@ -252,6 +256,10 @@
         ul.appendChild(li);
       });
       c.appendChild(ul);
+      if (a.retired) { // 一覧から外したアプリ：登録は消すまでこの端末に残る。要らなければ、上の［消す］で消せる
+        c.appendChild(el('p', 'note', 'このアプリは、一覧から外しました。この端末に残っている登録は、消すまで残ります（ほかの端末へ送るときや書き出しにも入ります）。要らなければ、リポジトリの［消す］で、トークンの登録と一緒に消せます。'));
+        box.appendChild(c); return;
+      }
       const go = el('button', 'small', repos.length ? '登録・入れ直し' : '設定する');
       go.onclick = () => { openSetup({ app: a.id }); };
       c.appendChild(go);
@@ -315,19 +323,38 @@
       Object.keys(a.roles).forEach(ro => $('su-role').appendChild(new Option(ROLES[ro].label, ro)));
       if (a.roles[cur]) $('su-role').value = cur;
       roleFill();
-      // そのアプリが使うサービスを先頭に
-      const svc = $('su-service');
-      if (a.services.length && !a.services.includes(svc.value)) svc.value = a.services[0];
     }
+    // API キー：選んだアプリが使うものだけを出す。キーごとに、必須か任意かと使い道を出す。使わないアプリでは、要らないと出す（#18）
+    const svc = $('su-service'), cur = svc.value, list = a ? a.services : Object.keys(SERVICES);
+    svc.textContent = '';
+    list.forEach(k => svc.appendChild(new Option(SERVICES[k].name + (a && a.keyUse && a.keyUse[k] ? `（${a.keyUse[k].need}）` : ''), k)));
+    if (list.includes(cur)) svc.value = cur;
+    const use = $('su-key-use'); use.textContent = '';
+    if (a) {
+      if (!a.services.length) use.appendChild(el('p', '', 'このアプリは、API キーを使いません。'));
+      else {
+        use.appendChild(el('p', '', 'このアプリで使うキー：'));
+        const ul = el('ul', 'items');
+        a.services.forEach(k => { const u = (a.keyUse || {})[k] || {}; const li = el('li'); li.appendChild(el('span', 'what', `${SERVICES[k].name}：${u.need || ''}。${u.what || ''}`)); ul.appendChild(li); });
+        use.appendChild(ul);
+        if (a.keyNone) use.appendChild(el('p', 'note', a.keyNone));
+      }
+    }
+    $('su-key-form').classList.toggle('hidden', !!a && !a.services.length);
     keyFill();
   }
   function roleFill() {
     const a = appById($('su-app').value); if (!a) return;
     const ro = $('su-role').value, name = a.roles[ro];
     $('su-pat-name').textContent = name;
-    $('su-new-pat').href = `https://github.com/settings/personal-access-tokens/new?name=${encodeURIComponent(name)}`;
-    const box = $('su-perm'); box.textContent = '';
     const names = (a.perms && a.perms[ro]) || ['Contents'];
+    // 発行画面のリンクに、名前・説明・期限（90日）・権限を入れて開く。リポジトリが入っていれば、持ち主も入れる。リポジトリの選択だけは、GitHub に入れる仕組みがない（#19）
+    const lv = ro === 'friend-ro' ? 'read' : 'write', owner = (repoSlug($('su-repo').value) || '').split('/')[0];
+    const q = new URLSearchParams({ name, description: `${a.name}（キー・ターミナルから）`, expires_in: '90' });
+    if (owner) q.set('target_name', owner);
+    names.forEach(n => q.set(n.toLowerCase(), lv));
+    $('su-new-pat').href = `https://github.com/settings/personal-access-tokens/new?${q}`;
+    const box = $('su-perm'); box.textContent = '';
     names.forEach((n, i) => { if (i) box.appendChild(document.createTextNode(' と ')); box.appendChild(el('code', '', n)); });
     box.appendChild(document.createTextNode(names.length > 1 ? ' を、どちらも ' : ' を '));
     box.appendChild(el('code', '', ROLES[ro].perm));
@@ -338,13 +365,14 @@
     if (!$('su-token-exp').value) $('su-token-exp').value = addDays(90);
   }
   function keyFill() {
-    const s = SERVICES[$('su-service').value];
+    const s = SERVICES[$('su-service').value]; if (!s) return; // キーを使わないアプリでは、サービスを並べない（#18）
     $('su-key-url').href = s.url; $('su-key-url').textContent = s.url;
     $('su-key-note').textContent = s.note;
     $('su-key').placeholder = s.ph;
   }
   $('su-app').onchange = setupFill;
   $('su-role').onchange = roleFill;
+  $('su-repo').addEventListener('input', roleFill); // リポジトリの持ち主を、発行画面のリンクに入れ直す（#19）
   $('su-service').onchange = keyFill;
   $('su-token-noexp').onchange = () => { $('su-token-exp').disabled = $('su-token-noexp').checked; };
   $('su-save-repo').onclick = () => {
@@ -440,7 +468,7 @@
   // 取り込む。同じものに別の値があれば、1件ずつ置き換えてよいか聞く
   async function merge(o) {
     let added = 0, replaced = 0, kept = 0;
-    (o.repos || []).forEach(r => { const s = repoSlug(r.repo); if (s && appById(r.app)) putRepo(s, r.app); });
+    (o.repos || []).forEach(r => { const s = repoSlug(r.repo); if (s && (appById(r.app) || RETIRED.some(x => x.id === r.app))) putRepo(s, r.app); }); // 一覧から外したアプリの分も、そのまま受け取る（#20）
     for (const t of o.tokens || []) {
       const repo = repoSlug(t.repo), v = cleanSecret(t.value);
       if (!repo || !v || !ROLES[t.role]) continue;

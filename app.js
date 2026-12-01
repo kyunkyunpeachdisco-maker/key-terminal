@@ -6,7 +6,7 @@
  */
 (function () {
   'use strict';
-  const APP_VERSION = 'v0.2.1';
+  const APP_VERSION = 'v0.2.2';
   const { age, qrcode } = window.KTVendor;
   const $ = id => document.getElementById(id);
   const el = (tag, cls, text) => { const e = document.createElement(tag); if (cls) e.className = cls; if (text != null) e.textContent = text; return e; };
@@ -35,7 +35,7 @@
     { id: 'drive-wipe', name: 'ドライブワイプ', path: 'drive-wipe/', repoName: 'drive-wipe-data',
       roles: { 'owner-rw': 'drive-wipe' }, services: ['gemini', 'youtube', 'gtts'],
       legacy: { repo: 'drive-wipe-data-repo', token: 'drive-wipe-github-pat', keys: { gemini: 'drive-wipe-gemini-api-key', youtube: 'drive-wipe-yt-api-key', gtts: 'drive-wipe-gtts-api-key' } } },
-    { id: 'stock-defense', name: '電脳都市', path: 'stock-defense/', repoName: 'stock-defense-data',
+    { id: 'stock-defense', name: 'Stock Defenders', path: 'stock-defense/', repoName: 'stock-defense-data',
       roles: { 'owner-rw': 'stock-defense' }, services: [],
       legacy: { repo: 'stock-defense-data-repo', token: 'stock-defense-github-pat', keys: {} } },
     { id: 'ohire', name: 'Ohire', path: 'ohire/', repoName: 'ohire-data',
@@ -145,6 +145,7 @@
     document.querySelectorAll('#tabs button').forEach(b => b.classList.toggle('on', b.dataset.view === v));
     if (v === 'status') renderStatus();
     if (v === 'transfer') renderTxItems();
+    if (v === 'ai') renderAiApps(); // ほかのタブで登録したら、状態を出し直す（#15）
     window.scrollTo(0, 0);
   }
   document.querySelectorAll('#tabs button').forEach(b => { b.onclick = () => show(b.dataset.view); });
@@ -581,26 +582,67 @@
   $('ai-md').onclick = () => { $('ai-status').value = statusMd(); };
   $('ai-json').onclick = () => { $('ai-status').value = JSON.stringify(statusObj(), null, 2); };
   $('ai-status-copy').onclick = () => copy($('ai-status').value);
-  APPS.forEach(a => $('ai-app').appendChild(new Option(a.name, a.id)));
+  // アプリの状態：トークン登録済み（データのリポジトリとトークンがそろっている）／リポジトリだけ登録済み／まだ（#15）
+  function appState(a) {
+    const repos = ledger.repos.filter(r => r.app === a.id).map(r => r.repo);
+    if (!repos.length) return { k: 'none', label: 'まだ', repos };
+    const tok = ledger.tokens.some(t => repos.some(r => sameRepo(r, t.repo)) && secrets[t.id]);
+    return tok ? { k: 'ok', label: 'トークン登録済み', repos } : { k: 'soon', label: 'リポジトリだけ登録済み', repos };
+  }
+  // GitHub のユーザー名：登録してあるリポジトリの持ち主から（いちばん多いもの）。無ければ ''
+  function ownerGuess() {
+    const n = {}; ledger.repos.forEach(r => { const o = String(r.repo || '').split('/')[0]; if (/^[A-Za-z0-9-]{1,39}$/.test(o)) n[o] = (n[o] || 0) + 1; });
+    return Object.keys(n).sort((x, y) => n[y] - n[x])[0] || '';
+  }
+  // アプリの一覧：名前で絞りこみ、チェックで選ぶ。リポジトリを登録してあるものは、作る必要がないので選べない
+  const aiPicked = new Set();
+  function renderAiApps() {
+    const q = $('ai-find').value.trim().toLowerCase(), box = $('ai-apps'); box.textContent = '';
+    APPS.filter(a => !q || a.name.toLowerCase().includes(q) || a.id.includes(q)).forEach(a => {
+      const st = appState(a), done = st.k !== 'none';
+      const lb = document.createElement('label'); lb.className = 'pick';
+      const cb = document.createElement('input'); cb.type = 'checkbox'; cb.dataset.app = a.id; cb.checked = !done && aiPicked.has(a.id); cb.disabled = done;
+      cb.onchange = () => { if (cb.checked) aiPicked.add(a.id); else aiPicked.delete(a.id); };
+      const w = document.createElement('span'); w.className = 'grow';
+      const nm = document.createElement('b'); nm.textContent = a.name;
+      const bd = document.createElement('span'); bd.className = 'badge ' + st.k; bd.textContent = st.label; bd.style.marginLeft = '6px';
+      w.append(nm, bd);
+      if (done) { const n = document.createElement('div'); n.className = 'note'; n.textContent = 'リポジトリ ' + st.repos.join('・') + ' を登録してあるので、作る必要はありません' + (st.k === 'soon' ? '（トークンは「登録する」タブで）' : ''); w.append(n); }
+      lb.append(cb, w); box.append(lb);
+    });
+    if (!box.children.length) { const p = document.createElement('p'); p.className = 'note'; p.textContent = '合うアプリがありません。'; box.append(p); }
+    const og = ownerGuess();
+    $('ai-owner-auto').textContent = og ? 'GitHub のユーザー名：' + og + '（登録してあるリポジトリから）' : '';
+    $('ai-owner-auto').classList.toggle('hidden', !og); $('ai-owner-box').classList.toggle('hidden', !!og);
+  }
+  $('ai-find').oninput = renderAiApps;
+  $('ai-pick-all').onclick = () => { APPS.forEach(a => { if (appState(a).k === 'none') aiPicked.add(a.id); }); renderAiApps(); };
+  $('ai-pick-none').onclick = () => { aiPicked.clear(); renderAiApps(); };
+  renderAiApps();
+  // 選んだアプリの分を、1つの依頼文にまとめる
   $('ai-setup-make').onclick = () => {
-    const a = appById($('ai-app').value), owner = $('ai-owner').value.trim();
+    const list = APPS.filter(a => aiPicked.has(a.id) && appState(a).k === 'none'), owner = ownerGuess() || $('ai-owner').value.trim();
+    if (!list.length) { notice('アプリを1つ以上選んでください。', true); return; }
     if (!/^[A-Za-z0-9-]{1,39}$/.test(owner)) { notice('GitHub のユーザー名を入れてください。', true); return; }
-    const repo = `${owner}/${a.repoName}`;
     $('ai-setup').value = [
-      `「${a.name}」のデータを置くリポジトリを、GitHub に作ってください。`,
+      list.map(a => `「${a.name}」`).join('') + 'のデータを置くリポジトリを、GitHub に作ってください。',
       '',
-      `- 名前：${repo}`,
+      '作るもの（どれも非公開）',
+      ...list.map(a => `- ${owner}/${a.repoName}：README.md に「${a.name}（https://kyunkyunpeachdisco-maker.github.io/${a.path}）のデータを置くリポジトリ」と1行書く`),
+      '',
+      '作り方',
       '- 公開範囲：非公開（private）にする。公開にはしない',
       '- 同じ名前のリポジトリがすでにあれば、作らずにそう知らせる',
-      '- 中身：README.md を1つだけ入れる（空のリポジトリはブランチがなく、アプリが書き込めないため）。README には「' + a.name + '（https://kyunkyunpeachdisco-maker.github.io/' + a.path + '）のデータを置くリポジトリ。アプリが読み書きする」とだけ書く',
+      '- 中身は README.md を1つだけ（空のリポジトリはブランチがなく、アプリが書き込めないため）',
       '- CLAUDE.md は作らない（アプリが初めて保存するときに、データの説明を書いた CLAUDE.md を自分で作るため）',
-      `- gh が使えるなら：gh repo create ${repo} --private --add-readme`,
+      ...list.map(a => `- gh が使えるなら：gh repo create ${owner}/${a.repoName} --private --add-readme`),
       '',
       'してはいけないこと',
       '- トークン（Personal Access Token）の発行。GitHub にそのための仕組みがないので、ユーザーが行う',
       '- トークンや API キーの値を会話で尋ねること',
       '',
-      `作り終えたら、ユーザーに「キー・ターミナル（https://kyunkyunpeachdisco-maker.github.io/key-terminal/#setup?app=${a.id}）の『登録する』で、リポジトリ ${repo} を入れて、トークンを発行・登録してください」と伝える。`,
+      '作り終えたら、ユーザーに、キー・ターミナルの「登録する」で、リポジトリを入れてトークンを発行・登録するよう伝える（アプリごとの入口）',
+      ...list.map(a => `- ${a.name}：https://kyunkyunpeachdisco-maker.github.io/key-terminal/#setup?app=${a.id}（リポジトリ ${owner}/${a.repoName}）`),
     ].join('\n');
   };
   $('ai-setup-copy').onclick = () => copy($('ai-setup').value);

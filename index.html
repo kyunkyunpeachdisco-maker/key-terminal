@@ -208,23 +208,25 @@
 
   <!-- AIに渡す -->
   <section id="view-ai" class="hidden">
+    <p class="note">AI（Claude Code など）は、このページを読めません。ここでは、AI に貼る文を作ります。<b>どの文にも、トークンやキーの値は入りません</b>。</p>
     <div class="card">
       <h2>状況を AI に渡す</h2>
-      <p>登録の状況を、AI（Claude Code など）に貼る文にします。<b>トークンやキーの値は入りません</b>。</p>
+      <p>使う場面：アプリの設定や不具合を、AI に手伝ってもらうとき。どのアプリにリポジトリとトークンを登録してあるか、期限はいつかを、AI に知らせます。</p>
       <div class="row"><button id="ai-md" class="primary">Markdown で作る</button><button id="ai-json">JSON で作る</button></div>
       <textarea id="ai-status" readonly rows="10"></textarea>
       <button id="ai-status-copy">コピー</button>
     </div>
     <div class="card">
       <h2>リポジトリの作成を AI に頼む</h2>
-      <p>AI に、データを置く非公開リポジトリを作ってもらうための指示文です。トークンの発行だけは GitHub に仕組みがないので、AI にはできません（「登録する」タブの案内で、あなたが行います）。</p>
-      <label>アプリ
-        <select id="ai-app"></select>
-      </label>
-      <label>GitHub のユーザー名
+      <p>使う場面：アプリを新しく使い始めるとき。データを置く非公開のリポジトリを作る手間を、GitHub を操作できる AI に任せます。作ってもらったあとの、トークンの発行と登録は、あなたが「登録する」タブで行います（トークンの発行は、GitHub に AI がする仕組みがありません）。</p>
+      <input id="ai-find" type="text" autocomplete="off" spellcheck="false" placeholder="アプリを探す（名前で絞りこむ）">
+      <div id="ai-apps"></div>
+      <div class="row" style="margin-top:6px"><button id="ai-pick-all" class="small">まだのものを全部選ぶ</button><button id="ai-pick-none" class="small">選ぶのをやめる</button></div>
+      <p id="ai-owner-auto" class="note"></p>
+      <label id="ai-owner-box">GitHub のユーザー名
         <input id="ai-owner" type="text" autocomplete="off" spellcheck="false" placeholder="例: yourname">
       </label>
-      <button id="ai-setup-make" class="primary">指示文を作る</button>
+      <button id="ai-setup-make" class="primary">選んだアプリの依頼文を作る</button>
       <textarea id="ai-setup" readonly rows="12"></textarea>
       <button id="ai-setup-copy">コピー</button>
     </div>
@@ -233,8 +235,8 @@
   <!-- 説明 -->
   <section id="view-about" class="hidden">
     <div class="card">
-      <h2>これは何か</h2>
-      <p>このサイトで公開しているアプリ（本当にあった怖いスープ・ドライブワイプ・電脳都市など）で使う、データのリポジトリ・GitHub のトークン・API キーを、1か所で登録して見張るページです。</p>
+      <h2>アプリのリポジトリ・トークン・API キーを、ここ1か所で登録する</h2>
+      <p>このサイトで公開しているアプリ（本当にあった怖いスープ・ドライブワイプ・Stock Defenders など）で使う、データのリポジトリ・GitHub のトークン・API キーを、1か所で登録して見張るページです。</p>
       <ul>
         <li><b>値はこの端末のブラウザの中だけ</b>に置きます。どこにも送りません（トークンが使えるか確かめるときだけ、GitHub に問い合わせます）</li>
         <li><b>トークンはリポジトリごと</b>に発行します。全部に効く1本は作りません。登録の手続きだけを、ここにまとめます</li>

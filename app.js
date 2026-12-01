@@ -6,7 +6,7 @@
  */
 (function () {
   'use strict';
-  const APP_VERSION = 'v0.2.3';
+  const APP_VERSION = 'v0.2.4';
   const { age, qrcode } = window.KTVendor;
   const $ = id => document.getElementById(id);
   const el = (tag, cls, text) => { const e = document.createElement(tag); if (cls) e.className = cls; if (text != null) e.textContent = text; return e; };
@@ -165,10 +165,24 @@
     const out = { repo: repoSlug(readLegacy(a.legacy.repo)), token: cleanSecret(readLegacy(a.legacy.token)), keys: {} };
     Object.entries(a.legacy.keys).forEach(([svc, k]) => { const v = cleanSecret(readLegacy(k)); if (v) out.keys[svc] = v; });
     const newToken = out.token && !known(out.token);
-    const newKeys = Object.keys(out.keys).filter(s => !known(out.keys[s]));
+    const newKeys = Object.keys(out.keys).filter(s => !known(out.keys[s]) && !keyOf(s)); // 登録済みのサービスは、取り込みに出さない（アプリ側をそろえる。#22）
     return (newToken || newKeys.length) ? { ...out, newToken, newKeys } : null;
   }
+  // ここに登録済みのサービスのキー（値があるもの）
+  const keyOf = s => ledger.keys.find(x => x.service === s && secrets[x.id]);
+  // キーを1本にそろえる（#22）：ここに登録済みのサービスは、アプリに保存してあるキーを、ここの登録の値で上書きする。上書きするのはアプリ側だけで、確認は出さない
+  // アプリにキーが保存されていなければ、何もしない（アプリは、ここの登録を読む）。保存の形（"…" で囲むか）は、アプリのとおりにする
+  function unifyAppKeys() {
+    const done = [];
+    APPS.forEach(a => Object.entries(a.legacy.keys).forEach(([svc, k]) => {
+      const reg = keyOf(svc), raw = lsGet(k); if (!reg || raw == null) return;
+      const cur = readLegacy(k), want = secrets[reg.id]; if (!cleanSecret(cur) || cur === want) return;
+      if (lsSet(k, /^".*"$/.test(raw) ? JSON.stringify(want) : want)) done.push(`${a.name}の${SERVICES[svc].name}のキー`);
+    }));
+    if (done.length) notice('アプリに保存してあったキーを、ここに登録してあるキーにそろえました：' + done.join('、'));
+  }
   function renderLegacy() {
+    unifyAppKeys();
     const list = $('legacy-list'); list.textContent = '';
     let any = false;
     APPS.forEach(a => {
@@ -185,8 +199,7 @@
         let n = 0;
         if (f.newToken && f.repo) { putRepo(f.repo, a.id); putToken({ repo: f.repo, role: 'owner-rw', expires: '' }, f.token); n++; }
         for (const s of f.newKeys) {
-          const old = ledger.keys.find(x => x.service === s && secrets[x.id]);
-          if (old && !await ask(`${SERVICES[s].name} のキーは、もう登録してあります。${a.name}に保存してあるキーで置き換えますか？`, '置き換える')) continue;
+          if (keyOf(s)) continue; // ほかのアプリの分で、もう登録した（このアプリの分は、このあと、その登録にそろえる）
           putKey({ service: s, expires: '' }, f.keys[s]);
           n++;
         }

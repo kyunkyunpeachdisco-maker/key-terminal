@@ -67,12 +67,13 @@
       <p>アプリの記録を置く、あなたの<b>非公開</b>のリポジトリです。</p>
       <ol>
         <li><a id="su-new-repo" target="_blank" rel="noopener">リポジトリの作成画面</a>を開く（名前 <code id="su-repo-name"></code> と「Private」が入力済み）。「Create repository」を押すだけです</li>
-        <li>できたリポジトリの <code>ユーザー名/リポジトリ名</code> を下に入れる</li>
+        <li>下の欄の <code>ユーザー名/リポジトリ名</code> を確かめて、［リポジトリを登録する］を押す（2つ目のアプリからは、名前が最初から入っています）</li>
       </ol>
       <p class="note">すでにあるリポジトリを使うなら、作らずに名前だけ入れてください。AI に作ってもらう場合は「AIに渡す」タブの指示文を使えます。</p>
       <label>リポジトリ
         <input id="su-repo" type="text" autocomplete="off" spellcheck="false" placeholder="例: yourname/honkowa-soup-data（URL を貼っても可）">
       </label>
+      <p id="su-repo-note" class="note"></p>
       <button id="su-save-repo" class="primary">リポジトリを登録する</button>
 
       <h2>2. トークン</h2>

@@ -6,7 +6,7 @@
  */
 (function () {
   'use strict';
-  const APP_VERSION = 'v0.2.5';
+  const APP_VERSION = 'v0.2.6';
   const { age, qrcode } = window.KTVendor;
   const $ = id => document.getElementById(id);
   const el = (tag, cls, text) => { const e = document.createElement(tag); if (cls) e.className = cls; if (text != null) e.textContent = text; return e; };
@@ -57,6 +57,7 @@
 
   // ---- 保存 ----
   const LEDGER = 'key-terminal-ledger', SECRETS = 'key-terminal-secrets', DEVICE = 'key-terminal-device';
+  const OWNER = 'key-terminal-github-owner'; // 一度登録したリポジトリの、GitHub のユーザー名（#16。2つ目からの登録で、欄に最初から入れる）
   let warned = false;
   const lsGet = k => { try { return localStorage.getItem(k); } catch (e) { return null; } };
   const lsSet = (k, v) => {
@@ -329,8 +330,10 @@
     if (a) {
       $('su-repo-name').textContent = a.repoName;
       $('su-new-repo').href = `https://github.com/new?name=${encodeURIComponent(a.repoName)}&visibility=private`;
-      const r = ledger.repos.find(x => x.app === a.id);
-      $('su-repo').value = r ? r.repo : '';
+      const r = ledger.repos.find(x => x.app === a.id), og = ownerGuess();
+      // 未登録のアプリは、覚えたユーザー名と、案内どおりのリポジトリ名を最初から入れる。使う人は確かめるだけ（#16）
+      $('su-repo').value = r ? r.repo : og ? `${og}/${a.repoName}` : '';
+      $('su-repo-note').textContent = r ? '' : og ? `覚えているユーザー名（${og}）と、このアプリのリポジトリ名を入れてあります。上の作成画面のとおりに作ったなら、そのまま［リポジトリを登録する］を押してください。違うリポジトリを使うときだけ直します。` : '1つ目の登録では、ユーザー名も入れてください。次のアプリからは、ユーザー名を覚えておいて最初から入れます。';
       const cur = $('su-role').value;
       $('su-role').textContent = '';
       Object.keys(a.roles).forEach(ro => $('su-role').appendChild(new Option(ROLES[ro].label, ro)));
@@ -392,8 +395,8 @@
     const a = appById($('su-app').value), r = repoSlug($('su-repo').value);
     if (!r) { notice('リポジトリは「ユーザー名/リポジトリ名」の形で入れてください。', true); return; }
     ledger.repos = ledger.repos.filter(x => !(x.app === a.id && !sameRepo(x.repo, r) && !ledger.tokens.some(t => sameRepo(t.repo, x.repo))));
-    putRepo(r, a.id); save();
-    $('su-repo').value = r;
+    putRepo(r, a.id); save(); lsSet(OWNER, r.split('/')[0]); // ユーザー名を覚える（#16）
+    $('su-repo').value = r; $('su-repo-note').textContent = '';
     notice(`リポジトリ ${r} を登録しました。続けてトークンを登録してください。`);
   };
   $('su-save-token').onclick = async () => {
@@ -633,7 +636,8 @@
   // GitHub のユーザー名：登録してあるリポジトリの持ち主から（いちばん多いもの）。無ければ ''
   function ownerGuess() {
     const n = {}; ledger.repos.forEach(r => { const o = String(r.repo || '').split('/')[0]; if (/^[A-Za-z0-9-]{1,39}$/.test(o)) n[o] = (n[o] || 0) + 1; });
-    return Object.keys(n).sort((x, y) => n[y] - n[x])[0] || '';
+    const o = Object.keys(n).sort((x, y) => n[y] - n[x])[0] || '', kept = String(lsGet(OWNER) || '');
+    return o || (/^[A-Za-z0-9-]{1,39}$/.test(kept) ? kept : ''); // 登録してあるリポジトリが無くなっても、前に覚えたユーザー名を使う（#16）
   }
   // アプリの一覧：名前で絞りこみ、チェックで選ぶ。リポジトリを登録してあるものは、作る必要がないので選べない
   const aiPicked = new Set();

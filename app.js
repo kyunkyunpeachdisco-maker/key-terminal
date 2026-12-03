@@ -6,7 +6,7 @@
  */
 (function () {
   'use strict';
-  const APP_VERSION = 'v0.2.7';
+  const APP_VERSION = 'v0.2.8';
   const { age, qrcode } = window.KTVendor;
   const $ = id => document.getElementById(id);
   const el = (tag, cls, text) => { const e = document.createElement(tag); if (cls) e.className = cls; if (text != null) e.textContent = text; return e; };
@@ -283,8 +283,8 @@
   }
   function renderExpiry() {
     const rows = [
-      ...ledger.tokens.map(t => ({ what: `${t.repo}（${ROLES[t.role] ? ROLES[t.role].label : t.role}）`, exp: t.expires, has: !!secrets[t.id] })),
-      ...ledger.keys.map(k => ({ what: `${SERVICES[k.service] ? SERVICES[k.service].name : k.service} のキー`, exp: k.expires, has: !!secrets[k.id] })),
+      ...ledger.tokens.map(t => ({ what: `${t.repo}（${ROLES[t.role] ? ROLES[t.role].label : t.role}）`, exp: t.expires, has: !!secrets[t.id], ref: t })),
+      ...ledger.keys.map(k => ({ what: `${SERVICES[k.service] ? SERVICES[k.service].name : k.service} のキー`, exp: k.expires, has: !!secrets[k.id], ref: k })),
     ];
     const box = $('expiry-list'); box.textContent = '';
     if (!rows.length) { box.appendChild(el('p', 'note', 'まだ何も登録していません。')); return; }
@@ -295,11 +295,30 @@
     rows.forEach(r => {
       const tr = el('tr');
       tr.appendChild(el('td', '', r.what));
-      tr.appendChild(el('td', '', r.exp === 'none' ? 'なし' : r.exp || '不明'));
+      // 期限は、あとから日付だけを書く・直せる（#30。GitHub から読み戻せないので、ここのメモ。トークンやキーの値は触らない）
+      const ed = el('td'); ed.appendChild(document.createTextNode(r.exp === 'none' ? 'なし' : r.exp || '不明'));
+      const eb = el('button', 'small', r.exp ? '直す' : '書く'); eb.style.marginLeft = '6px'; eb.onclick = () => expiryEdit(tr, r.ref); ed.appendChild(eb); tr.appendChild(ed);
       const td = el('td', 'num'); td.appendChild(badge(r.has ? stateOf(r.exp) : { cls: 'bad', text: '値がない' })); tr.appendChild(td);
       tb.appendChild(tr);
     });
     box.appendChild(tb);
+  }
+  // 期限の日付を書く欄を、その行の下に開く。保存すると、日付（か「期限なし」）だけを書き換える（#30）
+  function expiryEdit(tr, ref) {
+    const open = tr.nextSibling && tr.nextSibling.classList && tr.nextSibling.classList.contains('exp-edit');
+    document.querySelectorAll('#expiry-list tr.exp-edit').forEach(x => x.remove()); if (open) return; // もう一度押すと閉じる
+    const row = el('tr', 'exp-edit'), td = el('td'); td.colSpan = 3;
+    const lb = el('label', '', '期限（発行画面で選んだ日）'); const inp = el('input'); inp.type = 'date'; inp.value = /^\d{4}-\d{2}-\d{2}$/.test(ref.expires || '') ? ref.expires : ''; lb.appendChild(inp);
+    const nl = el('label', 'check'); const no = el('input'); no.type = 'checkbox'; no.checked = ref.expires === 'none'; nl.append(no, document.createTextNode(' 期限なしで発行した'));
+    inp.disabled = no.checked; no.onchange = () => { inp.disabled = no.checked; };
+    const ok = el('button', 'small primary', '保存する'), cancel = el('button', 'small', 'やめる');
+    ok.onclick = () => {
+      if (!no.checked && !/^\d{4}-\d{2}-\d{2}$/.test(inp.value)) { notice('日付を入れるか、「期限なしで発行した」を選んでください。', true); return; }
+      ref.expires = no.checked ? 'none' : inp.value; save(); renderStatus(); notice('期限を書きました。');
+    };
+    cancel.onclick = () => row.remove();
+    const btns = el('div', 'row'); btns.append(ok, cancel);
+    td.append(lb, nl, btns); row.appendChild(td); tr.after(row); inp.focus();
   }
   // トークンでリポジトリが読めるかを GitHub に聞く（値は画面に出さない）
   async function checkToken(t) {

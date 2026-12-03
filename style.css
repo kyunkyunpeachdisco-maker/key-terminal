@@ -79,3 +79,7 @@ input[type=radio] { width: 18px; height: 18px; flex: none; }
 #sd-want { margin: 8px 0; padding: 8px 10px; border: 1px solid var(--line); border-radius: 8px; }
 #sd-want label.check { margin: 6px 0; }
 #rv-link { overflow-wrap: anywhere; word-break: break-all; }
+#sd-close { margin-top: 12px; }
+#open-send-row { margin-top: 16px; }
+#sd-paste-box input { margin-bottom: 8px; }
+#view-transfer .card > p:first-child, #sd-want > p:first-child { margin-top: 0; }

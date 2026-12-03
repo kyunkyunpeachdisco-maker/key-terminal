@@ -6,7 +6,7 @@
  */
 (function () {
   'use strict';
-  const APP_VERSION = 'v0.2.9';
+  const APP_VERSION = 'v0.2.10';
   const { age, qrcode } = window.KTVendor;
   const $ = id => document.getElementById(id);
   const el = (tag, cls, text) => { const e = document.createElement(tag); if (cls) e.className = cls; if (text != null) e.textContent = text; return e; };
@@ -143,10 +143,11 @@
   }
 
   // ---- 画面の切り替え ----
-  const VIEWS = ['status', 'setup', 'transfer', 'about']; // 受け渡しと書き出しは「ほかの端末へ」にまとめた（#33）。AI に貼る文は、状況と登録の中へ移した（#32）
+  const VIEWS = ['status', 'setup', 'transfer', 'about', 'send']; // send は、受け取りのアドレスから開く専用の画面。タブには出さない（#37） // 受け渡しと書き出しは「ほかの端末へ」にまとめた（#33）。AI に貼る文は、状況と登録の中へ移した（#32）
   function show(v) {
     VIEWS.forEach(x => $('view-' + x).classList.toggle('hidden', x !== v));
     document.querySelectorAll('#tabs button').forEach(b => b.classList.toggle('on', b.dataset.view === v));
+    $('tabs').classList.toggle('hidden', v === 'send');   // 送る画面は、ほかのタブを見せずに、送ることだけにする
     if (v === 'status') renderStatus();
     if (v === 'transfer') renderTxItems();
     if (v === 'setup') renderAiApps(); // ほかのタブで登録したら、依頼文の一覧の状態を出し直す（#15）
@@ -853,20 +854,33 @@
     const room = q.get('s') || '', k = q.get('k') || '';
     history.replaceState(null, '', location.pathname + location.search);   // 鍵を、アドレス欄と履歴に残さない
     if (!sendHashOk(hash)) {
-      show('transfer'); notice('受け取りのアドレスが、途中で切れています。受け取る画面で、もう一度アドレスを出してください。', true); return;
+      openSendPaste(); notice('受け取りのアドレスが、途中で切れています。受け取る画面で、もう一度アドレスを出してください。', true); return;
     }
     sendTo = { room, k, hash, want: readWant(q) };
     try { sessionStorage.setItem(SEND_SS, hash); } catch (e) { /* 読み込み直すと消えるだけ */ }
-    show('transfer');
+    show('send');
+    $('sd-paste-box').classList.add('hidden');
     $('sd-card').classList.remove('hidden');
     $('sd-state').textContent = ''; $('sd-go').disabled = false;
     renderSdItems();
     document.querySelectorAll('input[name=sd-scope]').forEach(r => { r.checked = false; });
     const w = sendTo.want;
     $('sd-want').classList.toggle('hidden', !w);
+    $('sd-pick').classList.toggle('hidden', !!w);   // 頼まれたものがあるときは、範囲の選びで印を付ける
+    $('sd-elsewhere').classList.toggle('hidden', !!document.querySelector('#sd-items input'));   // 登録が無い＝いつもと別のブラウザで開いた
     if (w) { const m = wantIds(w).missing; $('sd-want-text').textContent = '頼まれているもの：' + wantText(w) + '。' + (m.length ? 'この端末には、' + m.join('、') + 'がありません。' : ''); }
-    $('sd-card').scrollIntoView({ block: 'start' });
   }
+  // 送る画面を、貼る欄から開く（アドレスを、いつもと別のブラウザでもらったとき）
+  function openSendPaste() {
+    if (!sendTo) { $('sd-card').classList.add('hidden'); $('sd-paste-box').classList.remove('hidden'); }
+    show('send');
+  }
+  $('open-send').onclick = () => { openSendPaste(); $('sd-paste').focus(); };
+  $('sd-close').onclick = () => {
+    sendTo = null; try { sessionStorage.removeItem(SEND_SS); } catch (e) { /* なくてよい */ }
+    $('sd-card').classList.add('hidden'); $('sd-paste-box').classList.remove('hidden');
+    show('status');
+  };
   // 送り先のアドレス（値は入っていない）をコピーして、いつものブラウザのターミナルに貼れるようにする
   $('sd-copy').onclick = () => { if (sendTo) copy(location.origin + location.pathname + '#' + sendTo.hash); };
   // 貼られたアドレスから、送る画面を開く
@@ -928,6 +942,7 @@
   function route() {
     const h = location.hash;
     if (h.startsWith('#s=')) { enterSend(h.slice(1)); return; }
+    if (h === '#send') { history.replaceState(null, '', location.pathname + location.search); openSendPaste(); return; }
     if (h.startsWith('#receive')) {
       const p = new URLSearchParams(h.split('?')[1] || '');
       history.replaceState(null, '', location.pathname + location.search);

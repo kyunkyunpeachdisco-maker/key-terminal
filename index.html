@@ -53,6 +53,7 @@
       <textarea id="ai-status" readonly rows="10"></textarea>
       <button id="ai-status-copy">コピー</button>
     </details>
+    <p class="note" id="open-send-row">受け取りのアドレス（#s= で始まるもの）をもらったとき：<button id="open-send" class="small">送る画面を開く</button></p>
   </section>
 
   <!-- 登録する -->
@@ -138,41 +139,15 @@
     <p id="su-back" class="hidden"><a id="su-back-link">アプリに戻る</a></p>
   </section>
 
-  <!-- ほかの端末へ（その場で送る・受け取る／ファイルで書き出す・読み込む） -->
+  <!-- ほかの端末へ（引っ越し・控え。送る画面は、受け取りのアドレスから開く専用の画面に分けた。#37） -->
   <section id="view-transfer" class="hidden">
-    <p class="note">登録したトークンやキーを、ほかの端末へ移すときに使います。端末が手元にあるならその場で送り、端末の買い替えや控えにはファイルにします。</p>
-    <h2 class="part">その場で送る・受け取る</h2>
-    <p class="note">送る端末と受け取る端末の両方が手元にあるとき。選んだものだけを送れます。</p>
-    <div id="sd-card" class="card hidden">
-      <h2>この端末から送る</h2>
-      <p>受け取りを始めた画面へ、選んだものを暗号にして送ります。中継のサーバーが見るのは暗号にしたものだけです。</p>
-      <p class="warn">送るのは、<b>あなたが自分で出した</b>受け取りのアドレス（あなたの別の端末か、あなたが頼んだ AI の画面）のときだけにしてください。このアドレスは誰でも作れます。</p>
-      <div id="sd-want" class="hidden">
-        <p id="sd-want-text"></p>
-        <p class="note">送る範囲を選んでください。</p>
-        <label class="check"><input type="radio" name="sd-scope" value="want" autocomplete="off"> 頼まれたものだけ送る（個別）</label>
-        <label class="check"><input type="radio" name="sd-scope" value="all" autocomplete="off"> 登録してあるものを全部送る（一括）</label>
-      </div>
-      <div id="sd-items"></div>
-      <div class="row"><button id="sd-all" class="small">全部選ぶ</button><button id="sd-none" class="small">全部外す</button></div>
-      <button id="sd-go" class="primary">送る</button>
-      <p id="sd-state" class="note"></p>
-      <p class="note">登録がこの画面に出ないときは、リンクが、いつもターミナルを使うブラウザとは別の所で開いています。［送り先のアドレスをコピー］を押して、いつものブラウザのターミナルで、下の「受け取りのアドレスを貼って送る」に貼ってください。</p>
-      <button id="sd-copy" class="small">送り先のアドレスをコピー</button>
-    </div>
+    <p class="note">端末を買い替えたときや、控えを取っておくときに使います。</p>
+    <h2 class="part">ほかの端末から受け取る</h2>
     <div class="card">
-      <h2>受け取りのアドレスを貼って送る</h2>
-      <p>AI やほかの端末から、受け取りのアドレス（このページの、#s= で始まるアドレス）をもらったとき。コピーしたアドレスを貼ると、上に送る画面が開きます。</p>
-      <input id="sd-paste" type="text" autocomplete="off" spellcheck="false" placeholder="ここに貼る（https://…/key-terminal/#s=…）">
-      <button id="sd-paste-clip">コピーしたアドレスを貼る</button>
-    </div>
-    <div class="card">
-      <h2>ほかの端末から受け取る</h2>
-      <p>この画面で受け取りを始めると、送ってもらうためのアドレスが出ます。トークンやキーが入っている端末で、そのアドレスを開いて送ってください（QR はカメラで読めます）。</p>
-      <p class="note">端末を替えるときは、古い端末で［全部選ぶ］にして送れば、全部移ります。AI が開いている画面に入れたいときも、AI にこの画面を開いてもらい、出たアドレスをあなたの端末で開きます。AI がこの画面を、頼むアプリやキーを付けて開いた（#receive?app=…&key=…）ときは、出るアドレスにもそれが入り、送る端末で「頼まれたものだけ」を選べます。</p>
+      <p>新しい端末（この画面）で［受け取りを始める］を押すと、アドレスと QR が出ます。トークンやキーが入っている前の端末でそれを開くと、送る画面が開きます。全部移すときは、そこで［全部選ぶ］にして送ってください。</p>
       <button id="rv-start" class="primary">受け取りを始める</button>
       <div id="rv-box" class="hidden">
-        <p class="note">次のアドレスを、送る端末で開いてください。15分のあいだ、1回だけ使えます。</p>
+        <p class="note">次のアドレスを、前の端末で開いてください（QR はカメラで読めます）。15分のあいだ、1回だけ使えます。</p>
         <p id="rv-want" class="hidden"></p>
         <div id="rv-qr" class="qr"></div>
         <p class="note"><a id="rv-link" target="_blank" rel="noopener noreferrer"></a></p>
@@ -180,6 +155,31 @@
       </div>
       <p id="rv-state" class="note"></p>
       <p id="rv-back" class="hidden"><a id="rv-back-link">アプリに戻る</a></p>
+    </div>
+    <h2 class="part">ファイルで書き出す・読み込む</h2>
+    <p class="note">端末の買い替えや、控えを取っておくとき。登録したものを全部、1つのファイルにします。</p>
+    <div class="card">
+      <h2>まとめて書き出す（買い替え・控え）</h2>
+      <p>登録したものを全部、合言葉で暗号にしてファイルにします。読み込むには、<b>ファイルと合言葉の両方</b>が要ります。合言葉はどこにも保存されません。忘れると元に戻せません。</p>
+      <label>合言葉（長めに。12文字以上を目安に）
+        <span class="row"><input id="bk-pass" type="text" autocomplete="off" spellcheck="false" class="grow"><button id="bk-gen">作る</button></span>
+      </label>
+      <button id="bk-make" class="primary">書き出す</button>
+      <p id="bk-msg" class="note"></p>
+    </div>
+    <div class="card">
+      <h2>読み込む</h2>
+      <label>ファイル
+        <input id="im-file" type="file" accept=".age,.txt,text/plain">
+      </label>
+      <label>または暗号文を貼る
+        <textarea id="im-text" rows="5" spellcheck="false"></textarea>
+      </label>
+      <label>合言葉
+        <input id="im-pass" type="text" autocomplete="off" spellcheck="false">
+      </label>
+      <button id="im-open" class="primary">読み込む</button>
+      <div id="im-result"></div>
     </div>
     <details id="pp" class="card">
       <summary>合言葉で暗号にして渡す（中継のサーバーを使わない）</summary>
@@ -212,36 +212,40 @@
       <div id="rx-result"></div>
     </div>
     </details>
-    <h2 class="part">ファイルで書き出す・読み込む</h2>
-    <p class="note">端末の買い替えや、控えを取っておくとき。登録したものを全部、1つのファイルにします。</p>
-    <div class="card">
-      <h2>まとめて書き出す（買い替え・控え）</h2>
-      <p>登録したものを全部、合言葉で暗号にしてファイルにします。読み込むには、<b>ファイルと合言葉の両方</b>が要ります。合言葉はどこにも保存されません。忘れると元に戻せません。</p>
-      <label>合言葉（長めに。12文字以上を目安に）
-        <span class="row"><input id="bk-pass" type="text" autocomplete="off" spellcheck="false" class="grow"><button id="bk-gen">作る</button></span>
-      </label>
-      <button id="bk-make" class="primary">書き出す</button>
-      <p id="bk-msg" class="note"></p>
-    </div>
-    <div class="card">
-      <h2>読み込む</h2>
-      <label>ファイル
-        <input id="im-file" type="file" accept=".age,.txt,text/plain">
-      </label>
-      <label>または暗号文を貼る
-        <textarea id="im-text" rows="5" spellcheck="false"></textarea>
-      </label>
-      <label>合言葉
-        <input id="im-pass" type="text" autocomplete="off" spellcheck="false">
-      </label>
-      <button id="im-open" class="primary">読み込む</button>
-      <div id="im-result"></div>
-    </div>
     <div class="card">
       <h2>この端末</h2>
       <label>この端末の呼び名（送ったトークンに付けます。例：iPhone、自宅PC）
         <input id="dev-name" type="text" autocomplete="off" maxlength="40">
       </label>
+    </div>
+  </section>
+
+  <!-- 送る画面（受け取りのアドレスから開く。タブには出さない。#37） -->
+  <section id="view-send" class="hidden">
+    <div class="card">
+      <h2>受け取りの画面へ送る</h2>
+      <div id="sd-paste-box">
+        <p>もらった受け取りのアドレス（#s= で始まるもの）を貼ってください。</p>
+        <input id="sd-paste" type="text" autocomplete="off" spellcheck="false" placeholder="ここに貼る（https://…/key-terminal/#s=…）">
+        <button id="sd-paste-clip" class="primary">コピーしたアドレスを貼る</button>
+      </div>
+      <div id="sd-card" class="hidden">
+        <p class="warn">送るのは、<b>あなたが自分で出した</b>受け取りのアドレス（あなたの別の端末か、あなたが頼んだ AI の画面）のときだけにしてください。このアドレスは誰でも作れます。</p>
+        <div id="sd-want" class="hidden">
+          <p id="sd-want-text"></p>
+          <label class="check"><input type="radio" name="sd-scope" value="want" autocomplete="off"> 頼まれたものだけ送る（個別）</label>
+          <label class="check"><input type="radio" name="sd-scope" value="all" autocomplete="off"> 登録してあるものを全部送る（一括）</label>
+        </div>
+        <div id="sd-items"></div>
+        <div id="sd-pick" class="row"><button id="sd-all" class="small">全部選ぶ</button><button id="sd-none" class="small">全部外す</button></div>
+        <button id="sd-go" class="primary">送る</button>
+        <p id="sd-state" class="note"></p>
+        <div id="sd-elsewhere" class="hidden">
+          <p class="note">このブラウザには登録がありません。［送り先のアドレスをコピー］を押して、いつも使うブラウザのターミナルの［送る画面を開く］で貼ってください。</p>
+          <button id="sd-copy">送り先のアドレスをコピー</button>
+        </div>
+      </div>
+      <button id="sd-close" class="small">閉じる</button>
     </div>
   </section>
 
@@ -258,7 +262,7 @@
       </ul>
       <h2>このページと、トークンを入れる画面の使い分け</h2>
       <ul>
-        <li><b>自分のブラウザで登録するとき</b>は、このページを使います。トークンやキーを登録し、期限を見て、自分のほかの端末へ送ります（「ほかの端末へ」タブ）</li>
+        <li><b>自分のブラウザで登録するとき</b>は、このページを使います。トークンやキーを登録し、期限を見て、自分のほかの端末へ移します（「ほかの端末へ」タブ）</li>
         <li><b>自分の手が届かないブラウザ</b>（AI が動かしている、ゲームの参加者用のブラウザなど）にトークンを入れたいときは、そのアプリの「トークンを入れる画面」を使います。AI がチャットで渡すアドレスを、あなたが自分の端末で開いて打ちこむと、値を見せずにそのブラウザへ届きます</li>
         <li>2つは役目が違うので、1つにはまとめていません。AI にトークンを打たせないかぎり、手の届かないブラウザへ入れる入口は、このページとは別に要ります</li>
       </ul>

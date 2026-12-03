@@ -66,10 +66,10 @@
       <h2>1. データを置くリポジトリ</h2>
       <p>アプリの記録を置く、あなたの<b>非公開</b>のリポジトリです。</p>
       <ol>
-        <li><a id="su-new-repo" target="_blank" rel="noopener">リポジトリの作成画面</a>を開く（名前 <code id="su-repo-name"></code> と「Private」が入力済み）。「Create repository」を押すだけです</li>
+        <li><a id="su-new-repo" target="_blank" rel="noopener">リポジトリの作成画面</a>を開く（名前 <code id="su-repo-name"></code> と「Private」が入力済みです）。「Create repository」を押して作ります</li>
         <li>下の欄の <code>ユーザー名/リポジトリ名</code> を確かめて、［リポジトリを登録する］を押す（2つ目のアプリからは、名前が最初から入っています）</li>
       </ol>
-      <p class="note">すでにあるリポジトリを使うなら、作らずに名前だけ入れてください。AI に作ってもらう場合は「AIに渡す」タブの指示文を使えます。</p>
+      <p class="note">すでにあるリポジトリを使うときは、作らずに、その名前を入れてください。AI に作ってもらう場合は「AIに渡す」タブの指示文を使えます。</p>
       <label>リポジトリ
         <input id="su-repo" type="text" autocomplete="off" spellcheck="false" placeholder="例: yourname/honkowa-soup-data（URL を貼っても可）">
       </label>
@@ -82,10 +82,10 @@
       </label>
       <ol>
         <li><a id="su-new-pat" target="_blank" rel="noopener">トークンの発行画面</a>を開く。名前（<code id="su-pat-name"></code>）・期限（90日）・権限（<span id="su-perm"></span>）が入った状態で開きます</li>
-        <li>残りは、Repository access で <code>Only select repositories</code> を選び、<span id="su-access">上のリポジトリ<b>だけ</b>を選ぶ</span>ことだけです</li>
+        <li>Repository access で <code>Only select repositories</code> を選び、<span id="su-access"></span></li>
         <li>「Generate token」を押し、出た <code>github_pat_…</code> をコピーする</li>
       </ol>
-      <p class="note">期限が切れたら、同じリンクから作り直して、ここに入れ直すだけです。</p>
+      <p class="note">期限が切れたら、同じリンクから作り直して、ここに入れ直してください。</p>
       <p class="warn">発行画面を閉じると、トークンは二度と表示されません。コピーしてから閉じてください。</p>
       <label>トークン
         <input id="su-token" type="password" autocomplete="off" spellcheck="false" placeholder="github_pat_…">

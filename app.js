@@ -6,7 +6,7 @@
  */
 (function () {
   'use strict';
-  const APP_VERSION = 'v0.2.6';
+  const APP_VERSION = 'v0.2.7';
   const { age, qrcode } = window.KTVendor;
   const $ = id => document.getElementById(id);
   const el = (tag, cls, text) => { const e = document.createElement(tag); if (cls) e.className = cls; if (text != null) e.textContent = text; return e; };
@@ -48,7 +48,7 @@
     { id: 'joining-the-living-dead', name: 'Joining the Living Dead', path: 'joining-the-living-dead/', repoName: 'joining-the-living-dead-work',
       roles: { 'owner-rw': 'joining-the-living-dead' }, services: [],
       perms: { 'owner-rw': ['Contents', 'Issues'] },
-      access: '上の作業用リポジトリを選ぶ（リンクで公開するなら、公開用のリポジトリ joining-the-living-dead-share も）',
+      alsoRepo: { name: 'joining-the-living-dead-share', when: 'リンクで公開するなら、公開用の' }, // トークンで、作業用と一緒に選ぶリポジトリ（#28）
       legacy: { repo: 'jtld-election-gh-repo', token: 'jtld-election-gh-pat', keys: {} } },
   ];
   const appById = id => APPS.find(a => a.id === id);
@@ -333,7 +333,7 @@
       const r = ledger.repos.find(x => x.app === a.id), og = ownerGuess();
       // 未登録のアプリは、覚えたユーザー名と、案内どおりのリポジトリ名を最初から入れる。使う人は確かめるだけ（#16）
       $('su-repo').value = r ? r.repo : og ? `${og}/${a.repoName}` : '';
-      $('su-repo-note').textContent = r ? '' : og ? `覚えているユーザー名（${og}）と、このアプリのリポジトリ名を入れてあります。上の作成画面のとおりに作ったなら、そのまま［リポジトリを登録する］を押してください。違うリポジトリを使うときだけ直します。` : '1つ目の登録では、ユーザー名も入れてください。次のアプリからは、ユーザー名を覚えておいて最初から入れます。';
+      $('su-repo-note').textContent = r ? '' : og ? `覚えているユーザー名（${og}）と、このアプリのリポジトリ名を入れてあります。作成画面のとおりに作ったなら、そのまま［リポジトリを登録する］を押してください。違うリポジトリを使うときは、名前を直します。` : '1つ目の登録では、ユーザー名も入れてください。次のアプリからは、ユーザー名を覚えておいて最初から入れます。';
       const cur = $('su-role').value;
       $('su-role').textContent = '';
       Object.keys(a.roles).forEach(ro => $('su-role').appendChild(new Option(ROLES[ro].label, ro)));
@@ -375,9 +375,10 @@
     box.appendChild(document.createTextNode(names.length > 1 ? ' を、どちらも ' : ' を '));
     box.appendChild(el('code', '', ROLES[ro].perm));
     box.appendChild(document.createTextNode(' にする'));
-    const acc = $('su-access');
-    if (a.access) acc.textContent = a.access;
-    else { acc.textContent = '上のリポジトリ'; acc.appendChild(el('b', '', 'だけ')); acc.appendChild(document.createTextNode('を選ぶ')); }
+    // 手順2：選ぶリポジトリの名前を、欄に入っている名前（無ければ案内どおりの名前）で差しこむ（#28）
+    const acc = $('su-access'), rname = (repoSlug($('su-repo').value) || '').split('/')[1] || a.repoName;
+    acc.textContent = '「'; acc.appendChild(el('b', '', rname)); acc.appendChild(document.createTextNode('」を選んでください'));
+    if (a.alsoRepo) { acc.appendChild(document.createTextNode(`（${a.alsoRepo.when}「`)); acc.appendChild(el('b', '', a.alsoRepo.name)); acc.appendChild(document.createTextNode('」も選びます）')); }
     if (!$('su-token-exp').value) $('su-token-exp').value = addDays(90);
   }
   function keyFill() {

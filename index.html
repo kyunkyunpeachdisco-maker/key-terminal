@@ -25,9 +25,7 @@
   <nav id="tabs">
     <button data-view="status" class="on">状況</button>
     <button data-view="setup">登録する</button>
-    <button data-view="transfer">受け渡し</button>
-    <button data-view="backup">書き出し</button>
-    <button data-view="ai">AIに渡す</button>
+    <button data-view="transfer">ほかの端末へ</button>
     <button data-view="about">説明</button>
   </nav>
 </header>
@@ -46,8 +44,15 @@
     <h2>アプリごとの状況</h2>
     <div id="app-cards"></div>
     <h2>期限の一覧</h2>
-    <p class="note">期限は、GitHub から読み戻せないので、ここに書いておくメモです。登録したあとからでも、［書く］［直す］で日付を書けます。</p>
+    <p class="note">期限は、GitHub から読み戻せないので、ここに書いておくメモです。登録したあとからでも、［書く］［直す］で日付を書けます。同じ期限で発行したものは、［まとめて同じ日付を入れる］で一度に書けます。</p>
     <div id="expiry-list"></div>
+    <details id="ai-status-card" class="card">
+      <summary>登録の様子を AI に知らせる文を作る</summary>
+      <p>アプリの設定や不具合を AI（Claude Code など）に手伝ってもらうときに使います。AI はこのページを読めないので、どのアプリにリポジトリとトークンを登録してあるか、期限はいつかを、この文で知らせます。<b>文には、トークンやキーの値は入りません</b>。</p>
+      <div class="row"><button id="ai-md" class="primary">Markdown で作る</button><button id="ai-json">JSON で作る</button></div>
+      <textarea id="ai-status" readonly rows="10"></textarea>
+      <button id="ai-status-copy">コピー</button>
+    </details>
   </section>
 
   <!-- 登録する -->
@@ -69,7 +74,21 @@
         <li><a id="su-new-repo" target="_blank" rel="noopener">リポジトリの作成画面</a>を開く（名前 <code id="su-repo-name"></code> と「Private」が入力済みです）。「Create repository」を押して作ります</li>
         <li>下の欄の <code>ユーザー名/リポジトリ名</code> を確かめて、［リポジトリを登録する］を押す（2つ目のアプリからは、名前が最初から入っています）</li>
       </ol>
-      <p class="note">すでにあるリポジトリを使うときは、作らずに、その名前を入れてください。AI に作ってもらう場合は「AIに渡す」タブの指示文を使えます。</p>
+      <p class="note">すでにあるリポジトリを使うときは、作らずに、その名前を入れてください。</p>
+      <details id="ai-repo-card">
+        <summary>リポジトリの作成を AI に頼む（いくつかのアプリの分をまとめて）</summary>
+        <p>GitHub を操作できる AI（Claude Code など）に貼る、依頼文を作ります。<b>文には、トークンやキーの値は入りません</b>。作ってもらったら、下の欄でリポジトリを登録して、「2. トークン」へ進んでください（トークンの発行は、AI にはできません）。</p>
+        <input id="ai-find" type="text" autocomplete="off" spellcheck="false" placeholder="アプリを探す（名前で絞りこむ）">
+        <div id="ai-apps"></div>
+        <div class="row" style="margin-top:6px"><button id="ai-pick-all" class="small">まだのものを全部選ぶ</button><button id="ai-pick-none" class="small">選ぶのをやめる</button></div>
+        <p id="ai-owner-auto" class="note"></p>
+        <label id="ai-owner-box">GitHub のユーザー名
+          <input id="ai-owner" type="text" autocomplete="off" spellcheck="false" placeholder="例: yourname">
+        </label>
+        <button id="ai-setup-make" class="primary">選んだアプリの依頼文を作る</button>
+        <textarea id="ai-setup" readonly rows="12"></textarea>
+        <button id="ai-setup-copy">コピー</button>
+      </details>
       <label>リポジトリ
         <input id="su-repo" type="text" autocomplete="off" spellcheck="false" placeholder="例: yourname/honkowa-soup-data（URL を貼っても可）">
       </label>
@@ -95,7 +114,7 @@
       </label>
       <label class="check"><input id="su-token-noexp" type="checkbox"> 期限なしで発行した</label>
       <button id="su-save-token" class="primary">トークンを登録する</button>
-      <p class="note">同じリポジトリでも、用途ごと（自分用・友達用）に別のトークンにします。全部のリポジトリに効く1本のトークンは作りません。端末ごとに発行しても、「受け渡し」で別の端末から送ってもかまいません。</p>
+      <p class="note">同じリポジトリでも、用途ごと（自分用・友達用）に別のトークンにします。全部のリポジトリに効く1本のトークンは作りません。端末ごとに発行しても、「ほかの端末へ」タブで別の端末から送ってもかまいません。</p>
     </div>
 
     <div id="su-keys" class="card">
@@ -119,24 +138,42 @@
     <p id="su-back" class="hidden"><a id="su-back-link">アプリに戻る</a></p>
   </section>
 
-  <!-- 受け渡し -->
+  <!-- ほかの端末へ（その場で送る・受け取る／ファイルで書き出す・読み込む） -->
   <section id="view-transfer" class="hidden">
+    <p class="note">登録したトークンやキーを、ほかの端末へ移すときに使います。端末が手元にあるならその場で送り、端末の買い替えや控えにはファイルにします。</p>
+    <h2 class="part">その場で送る・受け取る</h2>
+    <p class="note">送る端末と受け取る端末の両方が手元にあるとき。選んだものだけを送れます。</p>
     <div id="sd-card" class="card hidden">
       <h2>この端末から送る</h2>
       <p>受け取りを始めた画面へ、選んだものを暗号にして送ります。中継のサーバーが見るのは暗号にしたものだけです。</p>
       <p class="warn">送るのは、<b>あなたが自分で出した</b>受け取りのアドレス（あなたの別の端末か、あなたが頼んだ AI の画面）のときだけにしてください。このアドレスは誰でも作れます。</p>
+      <div id="sd-want" class="hidden">
+        <p id="sd-want-text"></p>
+        <p class="note">送る範囲を選んでください。</p>
+        <label class="check"><input type="radio" name="sd-scope" value="want" autocomplete="off"> 頼まれたものだけ送る（個別）</label>
+        <label class="check"><input type="radio" name="sd-scope" value="all" autocomplete="off"> 登録してあるものを全部送る（一括）</label>
+      </div>
       <div id="sd-items"></div>
       <div class="row"><button id="sd-all" class="small">全部選ぶ</button><button id="sd-none" class="small">全部外す</button></div>
       <button id="sd-go" class="primary">送る</button>
       <p id="sd-state" class="note"></p>
+      <p class="note">登録がこの画面に出ないときは、リンクが、いつもターミナルを使うブラウザとは別の所で開いています。［送り先のアドレスをコピー］を押して、いつものブラウザのターミナルで、下の「受け取りのアドレスを貼って送る」に貼ってください。</p>
+      <button id="sd-copy" class="small">送り先のアドレスをコピー</button>
+    </div>
+    <div class="card">
+      <h2>受け取りのアドレスを貼って送る</h2>
+      <p>AI やほかの端末から、受け取りのアドレス（このページの、#s= で始まるアドレス）をもらったとき。コピーしたアドレスを貼ると、上に送る画面が開きます。</p>
+      <input id="sd-paste" type="text" autocomplete="off" spellcheck="false" placeholder="ここに貼る（https://…/key-terminal/#s=…）">
+      <button id="sd-paste-clip">コピーしたアドレスを貼る</button>
     </div>
     <div class="card">
       <h2>ほかの端末から受け取る</h2>
       <p>この画面で受け取りを始めると、送ってもらうためのアドレスが出ます。トークンやキーが入っている端末で、そのアドレスを開いて送ってください（QR はカメラで読めます）。</p>
-      <p class="note">端末を替えるときは、古い端末で［全部選ぶ］にして送れば、全部移ります。AI が開いている画面に入れたいときも、AI にこの画面を開いてもらい、出たアドレスをあなたの端末で開きます。</p>
+      <p class="note">端末を替えるときは、古い端末で［全部選ぶ］にして送れば、全部移ります。AI が開いている画面に入れたいときも、AI にこの画面を開いてもらい、出たアドレスをあなたの端末で開きます。AI がこの画面を、頼むアプリやキーを付けて開いた（#receive?app=…&key=…）ときは、出るアドレスにもそれが入り、送る端末で「頼まれたものだけ」を選べます。</p>
       <button id="rv-start" class="primary">受け取りを始める</button>
       <div id="rv-box" class="hidden">
         <p class="note">次のアドレスを、送る端末で開いてください。15分のあいだ、1回だけ使えます。</p>
+        <p id="rv-want" class="hidden"></p>
         <div id="rv-qr" class="qr"></div>
         <p class="note"><a id="rv-link" target="_blank" rel="noopener noreferrer"></a></p>
         <div class="row"><button id="rv-copy" class="small">アドレスをコピー</button><button id="rv-stop" class="small">やめる</button></div>
@@ -175,10 +212,8 @@
       <div id="rx-result"></div>
     </div>
     </details>
-  </section>
-
-  <!-- 書き出し -->
-  <section id="view-backup" class="hidden">
+    <h2 class="part">ファイルで書き出す・読み込む</h2>
+    <p class="note">端末の買い替えや、控えを取っておくとき。登録したものを全部、1つのファイルにします。</p>
     <div class="card">
       <h2>まとめて書き出す（買い替え・控え）</h2>
       <p>登録したものを全部、合言葉で暗号にしてファイルにします。読み込むには、<b>ファイルと合言葉の両方</b>が要ります。合言葉はどこにも保存されません。忘れると元に戻せません。</p>
@@ -210,32 +245,6 @@
     </div>
   </section>
 
-  <!-- AIに渡す -->
-  <section id="view-ai" class="hidden">
-    <p class="note">AI（Claude Code など）は、このページを読めません。ここでは、AI に貼る文を作ります。<b>どの文にも、トークンやキーの値は入りません</b>。</p>
-    <div class="card">
-      <h2>状況を AI に渡す</h2>
-      <p>使う場面：アプリの設定や不具合を、AI に手伝ってもらうとき。どのアプリにリポジトリとトークンを登録してあるか、期限はいつかを、AI に知らせます。</p>
-      <div class="row"><button id="ai-md" class="primary">Markdown で作る</button><button id="ai-json">JSON で作る</button></div>
-      <textarea id="ai-status" readonly rows="10"></textarea>
-      <button id="ai-status-copy">コピー</button>
-    </div>
-    <div class="card">
-      <h2>リポジトリの作成を AI に頼む</h2>
-      <p>使う場面：アプリを新しく使い始めるとき。データを置く非公開のリポジトリを作る手間を、GitHub を操作できる AI に任せます。作ってもらったあとの、トークンの発行と登録は、あなたが「登録する」タブで行います（トークンの発行は、GitHub に AI がする仕組みがありません）。</p>
-      <input id="ai-find" type="text" autocomplete="off" spellcheck="false" placeholder="アプリを探す（名前で絞りこむ）">
-      <div id="ai-apps"></div>
-      <div class="row" style="margin-top:6px"><button id="ai-pick-all" class="small">まだのものを全部選ぶ</button><button id="ai-pick-none" class="small">選ぶのをやめる</button></div>
-      <p id="ai-owner-auto" class="note"></p>
-      <label id="ai-owner-box">GitHub のユーザー名
-        <input id="ai-owner" type="text" autocomplete="off" spellcheck="false" placeholder="例: yourname">
-      </label>
-      <button id="ai-setup-make" class="primary">選んだアプリの依頼文を作る</button>
-      <textarea id="ai-setup" readonly rows="12"></textarea>
-      <button id="ai-setup-copy">コピー</button>
-    </div>
-  </section>
-
   <!-- 説明 -->
   <section id="view-about" class="hidden">
     <div class="card">
@@ -245,11 +254,11 @@
         <li><b>値はこの端末のブラウザの中だけ</b>に置きます。どこにも送りません（トークンが使えるか確かめるときだけ、GitHub に問い合わせます）</li>
         <li><b>トークンはリポジトリごと</b>に発行します。全部に効く1本は作りません。登録の手続きだけを、ここにまとめます</li>
         <li>このサイト（<code>kyunkyunpeachdisco-maker.github.io</code>）のアプリは、ここで登録したものを読めます（対応したアプリから順に）。ブラウザの保存はサイトごとに分かれているので、ほかのサイトのアプリからは使えません</li>
-        <li>ブラウザの保存は、しばらく開かないと消えることがあります（iPhone の Safari は7日）。端末を替えるときや控えには「書き出し」を使ってください</li>
+        <li>ブラウザの保存は、しばらく開かないと消えることがあります（iPhone の Safari は7日）。端末を替えるときや控えには、「ほかの端末へ」タブの「ファイルで書き出す」を使ってください</li>
       </ul>
       <h2>このページと、トークンを入れる画面の使い分け</h2>
       <ul>
-        <li><b>自分のブラウザで登録するとき</b>は、このページを使います。トークンやキーを登録し、期限を見て、自分のほかの端末へ送ります（「受け渡し」タブ）</li>
+        <li><b>自分のブラウザで登録するとき</b>は、このページを使います。トークンやキーを登録し、期限を見て、自分のほかの端末へ送ります（「ほかの端末へ」タブ）</li>
         <li><b>自分の手が届かないブラウザ</b>（AI が動かしている、ゲームの参加者用のブラウザなど）にトークンを入れたいときは、そのアプリの「トークンを入れる画面」を使います。AI がチャットで渡すアドレスを、あなたが自分の端末で開いて打ちこむと、値を見せずにそのブラウザへ届きます</li>
         <li>2つは役目が違うので、1つにはまとめていません。AI にトークンを打たせないかぎり、手の届かないブラウザへ入れる入口は、このページとは別に要ります</li>
       </ul>

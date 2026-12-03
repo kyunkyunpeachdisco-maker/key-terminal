@@ -68,3 +68,14 @@ td.num { text-align: right; white-space: nowrap; }
 }
 details.card > summary { cursor: pointer; font-weight: bold; font-size: 15px; }
 details.card[open] > summary { margin-bottom: 8px; }
+.exp-bulk { margin-top: 10px; padding: 10px; border: 1px solid var(--line); border-radius: 8px; }
+.exp-bulk label.check { margin: 4px 0; overflow-wrap: anywhere; }
+.part { font-size: 15px; margin: 22px 2px 4px; padding-bottom: 4px; border-bottom: 2px solid var(--c); }
+#view-transfer > .part:first-of-type { margin-top: 10px; }
+#ai-repo-card { margin: 10px 0 14px; padding: 8px 10px; border: 1px solid var(--line); border-radius: 8px; }
+#ai-repo-card > summary { cursor: pointer; font-weight: bold; }
+#ai-repo-card[open] > summary { margin-bottom: 8px; }
+input[type=radio] { width: 18px; height: 18px; flex: none; }
+#sd-want { margin: 8px 0; padding: 8px 10px; border: 1px solid var(--line); border-radius: 8px; }
+#sd-want label.check { margin: 6px 0; }
+#rv-link { overflow-wrap: anywhere; word-break: break-all; }

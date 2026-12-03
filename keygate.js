@@ -13,6 +13,8 @@
  *   keygate.setupUrl({ app: 'honkowa-soup', role: 'owner-rw', back: location.href })
  *                                               // ターミナルの設定画面のアドレス。未登録のときに画面に出す
  *   keygate.receiveUrl({ back: location.href }) // ほかの端末から送ってもらう入口（AI のブラウザで開いたときなど）
+ *   keygate.receiveUrl({ back, apps: ['honkowa-soup'], keys: ['gemini'] })
+ *                                               // 頼む対象も付ける。送る側で「頼まれたものだけ」を選べる（back がアプリのページなら、apps を省いてもそのアプリの分になる）
  * アプリの決まり：トークン・キーは**ターミナルの値を優先**し、無いときだけアプリが前から保存している値を使う。
  *   アプリには入力欄と発行の手順を置かず、状況（登録済み・期限）とターミナルへのボタンだけを出す
  * 役割（role）：'owner-rw'（自分用・読み書き）／'friend-ro'（友達に渡す・読むだけ）／'friend-rw'（友達に渡す・読み書き）
@@ -63,10 +65,13 @@
     return k ? { service: k.service, expires: k.expires || '' } : null;
   }
   // ほかの端末から送ってもらう入口（AI のブラウザで開いたときなど）。受け取ったあと back へ戻れる
-  function receiveUrl({ back } = {}) {
+  function receiveUrl({ back, apps, keys } = {}) {
     const p = new URLSearchParams();
+    if (apps && apps.length) p.set('app', [].concat(apps).join(','));
+    if (keys && keys.length) p.set('key', [].concat(keys).join(','));
     if (back) p.set('back', back);
-    return TERMINAL + '#receive' + (back ? '?' + p.toString() : '');
+    const q = p.toString();
+    return TERMINAL + '#receive' + (q ? '?' + q : '');
   }
   function setupUrl({ app, role, service, back } = {}) {
     const p = new URLSearchParams();

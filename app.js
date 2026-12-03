@@ -6,7 +6,7 @@
  */
 (function () {
   'use strict';
-  const APP_VERSION = 'v0.2.8';
+  const APP_VERSION = 'v0.2.9';
   const { age, qrcode } = window.KTVendor;
   const $ = id => document.getElementById(id);
   const el = (tag, cls, text) => { const e = document.createElement(tag); if (cls) e.className = cls; if (text != null) e.textContent = text; return e; };
@@ -143,13 +143,13 @@
   }
 
   // ---- 画面の切り替え ----
-  const VIEWS = ['status', 'setup', 'transfer', 'backup', 'ai', 'about'];
+  const VIEWS = ['status', 'setup', 'transfer', 'about']; // 受け渡しと書き出しは「ほかの端末へ」にまとめた（#33）。AI に貼る文は、状況と登録の中へ移した（#32）
   function show(v) {
     VIEWS.forEach(x => $('view-' + x).classList.toggle('hidden', x !== v));
     document.querySelectorAll('#tabs button').forEach(b => b.classList.toggle('on', b.dataset.view === v));
     if (v === 'status') renderStatus();
     if (v === 'transfer') renderTxItems();
-    if (v === 'ai') renderAiApps(); // ほかのタブで登録したら、状態を出し直す（#15）
+    if (v === 'setup') renderAiApps(); // ほかのタブで登録したら、依頼文の一覧の状態を出し直す（#15）
     window.scrollTo(0, 0);
   }
   document.querySelectorAll('#tabs button').forEach(b => { b.onclick = () => show(b.dataset.view); });
@@ -302,6 +302,30 @@
       tb.appendChild(tr);
     });
     box.appendChild(tb);
+    if (rows.length >= 2) { const bb = el('button', 'small', 'まとめて同じ日付を入れる'); bb.id = 'exp-bulk-open'; bb.style.marginTop = '8px'; bb.onclick = () => expiryBulk(box, rows); box.appendChild(bb); }
+  }
+  // 選んだもの（初めはトークンを全部）に、同じ期限をまとめて書く（#30 の追加。値は触らない）
+  function expiryBulk(box, rows) {
+    const old = $('exp-bulk'); if (old) { old.remove(); return; } // もう一度押すと閉じる
+    const p = el('div', 'exp-bulk'); p.id = 'exp-bulk';
+    p.appendChild(el('p', 'note', '同じ日に同じ期限で発行したものに、まとめて日付を書きます。書く先を選んでください（初めは、トークンを全部選んであります）。'));
+    const picks = rows.map(r => { const lb = el('label', 'check'); const c = el('input'); c.type = 'checkbox'; c.checked = ledger.tokens.includes(r.ref); lb.append(c, document.createTextNode(` ${r.what}（今：${r.exp === 'none' ? 'なし' : r.exp || '不明'}）`)); p.appendChild(lb); return { c, ref: r.ref }; });
+    const all = el('button', 'small', '全部選ぶ'), none = el('button', 'small', '選ぶのをやめる');
+    all.onclick = () => picks.forEach(x => { x.c.checked = true; }); none.onclick = () => picks.forEach(x => { x.c.checked = false; });
+    const pr = el('div', 'row'); pr.append(all, none); p.appendChild(pr);
+    const lb = el('label', '', '期限（発行画面で選んだ日）'); const inp = el('input'); inp.type = 'date'; lb.appendChild(inp);
+    const nl = el('label', 'check'); const no = el('input'); no.type = 'checkbox'; nl.append(no, document.createTextNode(' 期限なしで発行した'));
+    no.onchange = () => { inp.disabled = no.checked; };
+    const ok = el('button', 'small primary', '選んだものに書く'), cancel = el('button', 'small', 'やめる');
+    ok.onclick = () => {
+      const sel = picks.filter(x => x.c.checked);
+      if (!sel.length) { notice('書く先を1つ以上選んでください。', true); return; }
+      if (!no.checked && !/^\d{4}-\d{2}-\d{2}$/.test(inp.value)) { notice('日付を入れるか、「期限なしで発行した」を選んでください。', true); return; }
+      sel.forEach(x => { x.ref.expires = no.checked ? 'none' : inp.value; }); save(); renderStatus(); notice(`${sel.length} 件に期限を書きました。`);
+    };
+    cancel.onclick = () => p.remove();
+    const btns = el('div', 'row'); btns.append(ok, cancel);
+    p.append(lb, nl, btns); box.appendChild(p);
   }
   // 期限の日付を書く欄を、その行の下に開く。保存すると、日付（か「期限なし」）だけを書き換える（#30）
   function expiryEdit(tr, ref) {
@@ -609,7 +633,7 @@
   $('dev-name').value = device();
   $('dev-name').onchange = () => { lsSet(DEVICE, $('dev-name').value.trim().slice(0, 40)); };
 
-  // ---- AI に渡す ----
+  // ---- AI に貼る文（知らせる文は状況タブ、依頼文は登録の「1. リポジトリ」の中。#32） ----
   function statusObj() {
     return {
       terminal: location.origin + location.pathname, updated: new Date().toISOString(), device: device() || null,
@@ -672,7 +696,7 @@
       const nm = document.createElement('b'); nm.textContent = a.name;
       const bd = document.createElement('span'); bd.className = 'badge ' + st.k; bd.textContent = st.label; bd.style.marginLeft = '6px';
       w.append(nm, bd);
-      if (done) { const n = document.createElement('div'); n.className = 'note'; n.textContent = 'リポジトリ ' + st.repos.join('・') + ' を登録してあるので、作る必要はありません' + (st.k === 'soon' ? '（トークンは「登録する」タブで）' : ''); w.append(n); }
+      if (done) { const n = document.createElement('div'); n.className = 'note'; n.textContent = 'リポジトリ ' + st.repos.join('・') + ' を登録してあるので、作る必要はありません' + (st.k === 'soon' ? '（トークンは、この下の「2. トークン」で）' : ''); w.append(n); }
       lb.append(cb, w); box.append(lb);
     });
     if (!box.children.length) { const p = document.createElement('p'); p.className = 'note'; p.textContent = '合うアプリがありません。'; box.append(p); }
@@ -684,6 +708,8 @@
   $('ai-pick-all').onclick = () => { APPS.forEach(a => { if (appState(a).k === 'none') aiPicked.add(a.id); }); renderAiApps(); };
   $('ai-pick-none').onclick = () => { aiPicked.clear(); renderAiApps(); };
   renderAiApps();
+  // 依頼文を開いたとき、登録中のアプリがまだなら、選んだ状態にしておく
+  $('ai-repo-card').addEventListener('toggle', () => { if (!$('ai-repo-card').open) return; const a = APPS.find(x => x.id === $('su-app').value); if (a && appState(a).k === 'none') aiPicked.add(a.id); renderAiApps(); });
   // 選んだアプリの分を、1つの依頼文にまとめる
   $('ai-setup-make').onclick = () => {
     const list = APPS.filter(a => aiPicked.has(a.id) && appState(a).k === 'none'), owner = ownerGuess() || $('ai-owner').value.trim();
@@ -725,18 +751,35 @@
   const RELAY_APP = 'key-terminal';
   const BUNDLE = [{ k: 'bundle', kind: 'bundle', label: '登録簿' }];
   let rvStop = null, rvLink = '';
+  // 頼む対象（#35）：app＝そのアプリのリポジトリのトークン（自分用）と、そのアプリが使うキー／key＝そのサービスのキー。知っている名前だけ通す
+  function readWant(p) {
+    const list = n => String(p.get(n) || '').split(',').map(x => x.trim()).filter(Boolean);
+    const apps = [...new Set(list('app'))].filter(id => APPS.some(a => a.id === id));
+    const keys = [...new Set(list('key'))].filter(s => SERVICES[s]);
+    return apps.length || keys.length ? { apps, keys } : null;
+  }
+  const wantQuery = w => !w ? '' : (w.apps.length ? '&app=' + w.apps.join(',') : '') + (w.keys.length ? '&key=' + w.keys.join(',') : '');
+  const wantText = w => [...w.apps.map(id => `「${appById(id).name}」のリポジトリのトークン（自分用）と、使う API キー`), ...w.keys.map(s => `${SERVICES[s].name} のキー`)].join('、');
+  // 戻り先がアプリのページなら、そのアプリの分を頼んでいるものとみなす（アプリの #receive から回ってきたとき）
+  function wantFromBack(b) {
+    try { const path = new URL(b).pathname; const a = APPS.find(x => path.startsWith('/' + x.path)); return a ? { apps: [a.id], keys: [] } : null; } catch (e) { return null; }
+  }
   function rvState(text, kind) {
     $('rv-state').textContent = text;
     $('rv-state').className = kind === 'err' || kind === 'warn' ? 'warn' : 'note';
     if (kind) { $('rv-box').classList.add('hidden'); rvLink = ''; }   // もう使えないアドレスは消す
   }
-  function startReceive(back) {
+  function startReceive(back, want) {
     if (rvStop) rvStop();
     $('rv-box').classList.add('hidden'); $('rv-back').classList.add('hidden');
     const b = back ? safeBack(back) : '';
+    const w = want || (b ? wantFromBack(b) : null);
+    $('rv-want').textContent = w ? '頼んでいるもの：' + wantText(w) + '（送る端末で「頼まれたものだけ」を選べます）' : '';
+    $('rv-want').classList.toggle('hidden', !w);
     rvStop = window.secretReceive({
       app: RELAY_APP, page: './', fields: BUNDLE, minutes: 15,
-      onLink: url => {
+      onLink: u => {
+        const url = u + wantQuery(w);   // 送る側のアドレスに、頼む対象も入れる（値は入れない）
         rvLink = url;
         const a = $('rv-link'); a.href = url; a.textContent = url;
         const box = $('rv-qr'); box.textContent = '';
@@ -755,13 +798,13 @@
       },
     });
   }
-  $('rv-start').onclick = () => startReceive('');
+  $('rv-start').onclick = () => startReceive('', null);
   $('rv-stop').onclick = () => { if (rvStop) rvStop(); rvStop = null; rvState('受け取りをやめました。', 'warn'); };
   $('rv-copy').onclick = () => copy(rvLink);
 
   // 送る側
   const SEND_SS = 'key-terminal-send';
-  let sendTo = null;   // { room, k }
+  let sendTo = null;   // { room, k, hash, want }
   const b64uBuf = buf => b64u(new Uint8Array(buf));
   function renderSdItems() {
     const box = $('sd-items'); box.textContent = '';
@@ -774,24 +817,69 @@
     items.forEach(i => {
       const l = el('label', 'pick');
       const c = el('input'); c.type = 'checkbox'; c.dataset.id = i.id; c.dataset.kind = i.kind; c.autocomplete = 'off'; c.checked = false;
+      c.onchange = sdScopeSync;
       l.append(c, el('span', '', i.text));
       box.appendChild(l);
     });
   }
+  // 頼まれたものに当たる、この端末の登録（トークンは自分用のもの。キーはサービスで）
+  function wantIds(w) {
+    const ids = new Set(), missing = [];
+    w.apps.forEach(id => {
+      const a = appById(id), r = ledger.repos.find(x => x.app === id);
+      const t = ledger.tokens.find(x => secrets[x.id] && x.role === 'owner-rw' && (r ? sameRepo(x.repo, r.repo) : x.repo.toLowerCase().endsWith('/' + a.repoName)));
+      if (t) ids.add(t.id); else missing.push(`「${a.name}」のトークン`);
+      a.services.forEach(s => { const k = ledger.keys.find(x => x.service === s && secrets[x.id]); if (k) ids.add(k.id); });
+    });
+    w.keys.forEach(s => { const k = ledger.keys.find(x => x.service === s && secrets[x.id]); if (k) ids.add(k.id); else missing.push(`${SERVICES[s].name} のキー`); });
+    return { ids, missing };
+  }
+  // 範囲を選んだら、それに合わせて印を付ける（初めはどちらも選ばない。押すだけで渡る作りにしない）
+  function sdScope(v) {
+    const ids = v === 'want' && sendTo && sendTo.want ? wantIds(sendTo.want).ids : null;
+    document.querySelectorAll('#sd-items input').forEach(c => { c.checked = v === 'all' || !!(ids && ids.has(c.dataset.id)); });
+    if (v === 'want' && ids && !ids.size) $('sd-state').textContent = 'この端末には、頼まれたものがありません。';
+  }
+  // 印を手で変えて、選んだ範囲と合わなくなったら、範囲の選びを外す
+  function sdScopeSync() {
+    const cur = document.querySelector('input[name=sd-scope]:checked'); if (!cur) return;
+    const boxes = [...document.querySelectorAll('#sd-items input')], ids = cur.value === 'want' && sendTo && sendTo.want ? wantIds(sendTo.want).ids : null;
+    if (!boxes.every(c => c.checked === (cur.value === 'all' || !!(ids && ids.has(c.dataset.id))))) cur.checked = false;
+  }
+  document.querySelectorAll('input[name=sd-scope]').forEach(r => { r.onchange = () => { if (r.checked) sdScope(r.value); }; });
+  const sendHashOk = hash => { const q = new URLSearchParams(hash); return new RegExp('^' + RELAY_APP + '-secret-[a-f0-9]{24}$').test(q.get('s') || '') && /^[A-Za-z0-9_-]{80,100}$/.test(q.get('k') || '') && q.get('f') === 'bundle'; };
   function enterSend(hash) {
     const q = new URLSearchParams(hash);
-    const room = q.get('s') || '', k = q.get('k') || '', f = q.get('f') || '';
+    const room = q.get('s') || '', k = q.get('k') || '';
     history.replaceState(null, '', location.pathname + location.search);   // 鍵を、アドレス欄と履歴に残さない
-    if (!new RegExp('^' + RELAY_APP + '-secret-[a-f0-9]{24}$').test(room) || !/^[A-Za-z0-9_-]{80,100}$/.test(k) || f !== 'bundle') {
+    if (!sendHashOk(hash)) {
       show('transfer'); notice('受け取りのアドレスが、途中で切れています。受け取る画面で、もう一度アドレスを出してください。', true); return;
     }
-    sendTo = { room, k };
+    sendTo = { room, k, hash, want: readWant(q) };
     try { sessionStorage.setItem(SEND_SS, hash); } catch (e) { /* 読み込み直すと消えるだけ */ }
     show('transfer');
     $('sd-card').classList.remove('hidden');
     $('sd-state').textContent = ''; $('sd-go').disabled = false;
     renderSdItems();
+    document.querySelectorAll('input[name=sd-scope]').forEach(r => { r.checked = false; });
+    const w = sendTo.want;
+    $('sd-want').classList.toggle('hidden', !w);
+    if (w) { const m = wantIds(w).missing; $('sd-want-text').textContent = '頼まれているもの：' + wantText(w) + '。' + (m.length ? 'この端末には、' + m.join('、') + 'がありません。' : ''); }
+    $('sd-card').scrollIntoView({ block: 'start' });
   }
+  // 送り先のアドレス（値は入っていない）をコピーして、いつものブラウザのターミナルに貼れるようにする
+  $('sd-copy').onclick = () => { if (sendTo) copy(location.origin + location.pathname + '#' + sendTo.hash); };
+  // 貼られたアドレスから、送る画面を開く
+  function pasteSend(text) {
+    const t = String(text || '').trim(), i = t.indexOf('#s=');
+    if (i < 0 || !sendHashOk(t.slice(i + 1))) { if (t) notice('受け取りのアドレス（#s= で始まるもの）として読めません。途中で切れていないか確かめてください。', true); return false; }
+    $('sd-paste').value = ''; enterSend(t.slice(i + 1)); return true;
+  }
+  $('sd-paste').addEventListener('input', () => { if ($('sd-paste').value.includes('#s=')) pasteSend($('sd-paste').value); });
+  $('sd-paste-clip').onclick = async () => {
+    try { pasteSend(await navigator.clipboard.readText()); }
+    catch (e) { $('sd-paste').focus(); notice('コピーしたものを読めませんでした。上の欄を長押しして貼ってください。', true); }
+  };
   const sdPick = on => document.querySelectorAll('#sd-items input').forEach(c => { c.checked = on; });
   $('sd-all').onclick = () => sdPick(true);
   $('sd-none').onclick = () => sdPick(false);
@@ -825,7 +913,7 @@
           let r = {}; try { r = JSON.parse(m.slice(1)); } catch (e) { /* 下で失敗として扱う */ }
           if (r.ok) {
             sendTo = null; try { sessionStorage.removeItem(SEND_SS); } catch (e) { /* なくてよい */ }
-            sdPick(false); $('sd-go').disabled = true;
+            sdPick(false); $('sd-go').disabled = true; document.querySelectorAll('input[name=sd-scope]').forEach(r => { r.checked = false; });
             done(`送りました（${picked.length}件）。受け取った画面で、結果を確かめてください。`);
           } else if (r.why === 'save') done('届きましたが、受け取る画面で保存できませんでした。受け取る画面の様子を見て、もう一度アドレスを出してもらってください。', true);
           else done('受け取る画面が、送ったものを読めませんでした。もう一度アドレスを出してもらってください。', true);
@@ -844,7 +932,7 @@
       const p = new URLSearchParams(h.split('?')[1] || '');
       history.replaceState(null, '', location.pathname + location.search);
       show('transfer');
-      startReceive(p.get('back') || '');
+      startReceive(p.get('back') || '', readWant(p));
       return;
     }
     if (h.startsWith('#recv=')) {

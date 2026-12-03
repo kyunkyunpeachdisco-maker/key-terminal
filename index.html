@@ -181,37 +181,6 @@
       <button id="im-open" class="primary">読み込む</button>
       <div id="im-result"></div>
     </div>
-    <details id="pp" class="card">
-      <summary>合言葉で暗号にして渡す（中継のサーバーを使わない）</summary>
-    <div>
-      <h2>送る</h2>
-      <p>選んだトークンやキーを合言葉で暗号にします。受け取る端末で、同じ合言葉を入れると取り出せます。</p>
-      <div id="tx-items"></div>
-      <label>合言葉
-        <span class="row"><input id="tx-pass" type="text" autocomplete="off" spellcheck="false" class="grow"><button id="tx-gen">作る</button></span>
-      </label>
-      <p class="note">合言葉は保存しません。暗号文と合言葉は、<b>別々の道</b>で渡してください（例：QR はその場で見せ、合言葉は口で伝える。暗号文をメールで送ったら、合言葉はメール以外で）。</p>
-      <button id="tx-make" class="primary">暗号にする</button>
-      <div id="tx-out" class="hidden">
-        <p>受け取る端末のカメラでこの QR を読むと、ターミナルが開き、暗号文が入った状態になります。</p>
-        <div id="tx-qr" class="qr"></div>
-        <p>または、この暗号文をコピーして送ります（標準の age でも元に戻せます）。</p>
-        <textarea id="tx-text" readonly rows="6"></textarea>
-        <button id="tx-copy">暗号文をコピー</button>
-      </div>
-    </div>
-    <div class="card">
-      <h2>受け取る</h2>
-      <label>暗号文（QR で開いたときは入っています）
-        <textarea id="rx-text" rows="6" spellcheck="false" placeholder="-----BEGIN AGE ENCRYPTED FILE-----"></textarea>
-      </label>
-      <label>合言葉
-        <input id="rx-pass" type="text" autocomplete="off" spellcheck="false">
-      </label>
-      <button id="rx-open" class="primary">取り出す</button>
-      <div id="rx-result"></div>
-    </div>
-    </details>
     <div class="card">
       <h2>この端末</h2>
       <label>この端末の呼び名（送ったトークンに付けます。例：iPhone、自宅PC）

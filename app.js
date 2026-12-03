@@ -6,7 +6,7 @@
  */
 (function () {
   'use strict';
-  const APP_VERSION = 'v0.2.10';
+  const APP_VERSION = 'v0.2.11';
   const { age, qrcode } = window.KTVendor;
   const $ = id => document.getElementById(id);
   const el = (tag, cls, text) => { const e = document.createElement(tag); if (cls) e.className = cls; if (text != null) e.textContent = text; return e; };
@@ -149,7 +149,6 @@
     document.querySelectorAll('#tabs button').forEach(b => b.classList.toggle('on', b.dataset.view === v));
     $('tabs').classList.toggle('hidden', v === 'send');   // 送る画面は、ほかのタブを見せずに、送ることだけにする
     if (v === 'status') renderStatus();
-    if (v === 'transfer') renderTxItems();
     if (v === 'setup') renderAiApps(); // ほかのタブで登録したら、依頼文の一覧の状態を出し直す（#15）
     window.scrollTo(0, 0);
   }
@@ -554,45 +553,7 @@
   }
   const mergeText = r => `取り込みました：新しく ${r.added} 件、置き換え ${r.replaced} 件、そのまま ${r.kept} 件。`;
 
-  // ---- 受け渡し ----
-  function renderTxItems() {
-    const box = $('tx-items'); box.textContent = '';
-    const items = [
-      ...ledger.tokens.filter(t => secrets[t.id]).map(t => ({ id: t.id, kind: 't', text: `トークン：${t.repo}（${ROLES[t.role] ? ROLES[t.role].label : t.role}）` })),
-      ...ledger.keys.filter(k => secrets[k.id]).map(k => ({ id: k.id, kind: 'k', text: `${SERVICES[k.service] ? SERVICES[k.service].name : k.service} のキー` })),
-    ];
-    if (!items.length) { box.appendChild(el('p', 'note', '送れるものがありません。先に「登録する」で登録してください。')); return; }
-    items.forEach(i => {
-      const l = el('label', 'pick');
-      const c = el('input'); c.type = 'checkbox'; c.dataset.id = i.id; c.dataset.kind = i.kind;
-      l.append(c, el('span', '', i.text));
-      box.appendChild(l);
-    });
-  }
-  $('tx-gen').onclick = () => { $('tx-pass').value = genPass(4); };
-  $('tx-make').onclick = async () => {
-    const picked = [...document.querySelectorAll('#tx-items input:checked')];
-    if (!picked.length) { notice('送るものに印を付けてください。', true); return; }
-    const pass = $('tx-pass').value.trim();
-    if (pass.length < 8) { notice('合言葉は8文字以上にしてください（［作る］でも作れます）。', true); return; }
-    $('tx-make').disabled = true; notice('暗号にしています…');
-    try {
-      const o = pack('transfer', picked.filter(p => p.dataset.kind === 't').map(p => p.dataset.id), picked.filter(p => p.dataset.kind === 'k').map(p => p.dataset.id));
-      const bytes = await seal(o, pass);
-      $('tx-text').value = age.armor.encode(bytes);
-      const url = location.origin + location.pathname + '#recv=' + b64u(bytes);
-      const box = $('tx-qr'); box.textContent = '';
-      try {
-        const q = qrcode(0, 'L'); q.addData(url); q.make();
-        const img = el('img'); img.alt = '受け取り用の QR'; img.src = q.createDataURL(4, 4);
-        box.appendChild(img);
-      } catch (e) { box.appendChild(el('p', 'note', '選んだものが多くて QR にできません。暗号文で送るか、数を減らしてください。')); }
-      $('tx-out').classList.remove('hidden');
-      notice('暗号にしました。合言葉は、暗号文とは別の道で伝えてください。');
-    } catch (e) { notice('暗号にできませんでした。', true); }
-    $('tx-make').disabled = false;
-  };
-  $('tx-copy').onclick = () => copy($('tx-text').value);
+  // ---- 暗号文の取り出し（読み込みで使う） ----
   async function openInto(text, pass, out) {
     out.textContent = '';
     let bytes;
@@ -606,7 +567,6 @@
     notice(mergeText(r));
     renderStatus();
   }
-  $('rx-open').onclick = async () => { await openInto($('rx-text').value, $('rx-pass').value.trim(), $('rx-result')); $('rx-pass').value = ''; };
 
   // ---- 書き出し・読み込み ----
   $('bk-gen').onclick = () => { $('bk-pass').value = genPass(5); };
@@ -950,13 +910,12 @@
       startReceive(p.get('back') || '', readWant(p));
       return;
     }
-    if (h.startsWith('#recv=')) {
-      $('rx-text').value = location.origin + location.pathname + h;
+    if (h.startsWith('#recv=')) {   // 合言葉の受け渡しは外した（#37）。前に作った QR で開かれたら、読み込みの欄で取り出せるようにする
+      $('im-text').value = location.origin + location.pathname + h;
       history.replaceState(null, '', location.pathname + location.search);   // 暗号文を履歴に残さない
       show('transfer');
-      $('pp').open = true;   // 合言葉の受け渡しは折りたたんであるので、開いて見せる
-      notice('暗号文を受け取りました。送った人から聞いた合言葉を入れて［取り出す］を押してください。');
-      $('rx-pass').focus();
+      notice('暗号文を受け取りました。送った人から聞いた合言葉を入れて［読み込む］を押してください。');
+      $('im-pass').focus();
       return;
     }
     if (h.startsWith('#setup')) {

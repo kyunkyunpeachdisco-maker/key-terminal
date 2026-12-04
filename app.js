@@ -6,7 +6,7 @@
  */
 (function () {
   'use strict';
-  const APP_VERSION = 'v0.2.11';
+  const APP_VERSION = 'v0.2.12';
   const { age, qrcode } = window.KTVendor;
   const $ = id => document.getElementById(id);
   const el = (tag, cls, text) => { const e = document.createElement(tag); if (cls) e.className = cls; if (text != null) e.textContent = text; return e; };
@@ -205,7 +205,7 @@
           n++;
         }
         save(); renderStatus();
-        const noRepo = f.newToken && !f.repo ? `${a.name}のトークンは、つなぐリポジトリが分からないので取り込みませんでした。「登録する」で登録してください。` : '';
+        const noRepo = f.newToken && !f.repo ? `${a.name}のトークンは、どのリポジトリのトークンか分からないので取り込みませんでした。「登録する」で登録してください。` : '';
         if (n) notice(`${a.name}の分を取り込みました。期限は分からないので「期限不明」になっています。分かれば「登録する」で入れ直してください。` + (noRepo ? '\n' + noRepo : ''), !!noRepo);
         else if (noRepo) notice(noRepo, true);
       };
@@ -310,7 +310,7 @@
     const p = el('div', 'exp-bulk'); p.id = 'exp-bulk';
     p.appendChild(el('p', 'note', '同じ日に同じ期限で発行したものに、まとめて日付を書きます。書く先を選んでください（初めは、トークンを全部選んであります）。'));
     const picks = rows.map(r => { const lb = el('label', 'check'); const c = el('input'); c.type = 'checkbox'; c.checked = ledger.tokens.includes(r.ref); lb.append(c, document.createTextNode(` ${r.what}（今：${r.exp === 'none' ? 'なし' : r.exp || '不明'}）`)); p.appendChild(lb); return { c, ref: r.ref }; });
-    const all = el('button', 'small', '全部選ぶ'), none = el('button', 'small', '選ぶのをやめる');
+    const all = el('button', 'small', '全部選ぶ'), none = el('button', 'small', '全部外す');
     all.onclick = () => picks.forEach(x => { x.c.checked = true; }); none.onclick = () => picks.forEach(x => { x.c.checked = false; });
     const pr = el('div', 'row'); pr.append(all, none); p.appendChild(pr);
     const lb = el('label', '', '期限（発行画面で選んだ日）'); const inp = el('input'); inp.type = 'date'; lb.appendChild(inp);
@@ -376,7 +376,7 @@
       const r = ledger.repos.find(x => x.app === a.id), og = ownerGuess();
       // 未登録のアプリは、覚えたユーザー名と、案内どおりのリポジトリ名を最初から入れる。使う人は確かめるだけ（#16）
       $('su-repo').value = r ? r.repo : og ? `${og}/${a.repoName}` : '';
-      $('su-repo-note').textContent = r ? '' : og ? `覚えているユーザー名（${og}）と、このアプリのリポジトリ名を入れてあります。作成画面のとおりに作ったなら、そのまま［リポジトリを登録する］を押してください。違うリポジトリを使うときは、名前を直します。` : '1つ目の登録では、ユーザー名も入れてください。次のアプリからは、ユーザー名を覚えておいて最初から入れます。';
+      $('su-repo-note').textContent = r ? '' : og ? `覚えているユーザー名（${og}）と、このアプリのリポジトリ名を入れてあります。作成画面のとおりに作ったなら、そのまま［リポジトリを登録する］を押してください。違うリポジトリを使うときは、名前を直してください。` : '1つ目の登録では、ユーザー名も入れてください。次のアプリからは、ユーザー名を覚えておいて最初から入れます。';
       const cur = $('su-role').value;
       $('su-role').textContent = '';
       Object.keys(a.roles).forEach(ro => $('su-role').appendChild(new Option(ROLES[ro].label, ro)));
@@ -448,7 +448,7 @@
     if (!r) { notice('先に「1. データを置くリポジトリ」を入れてください。', true); return; }
     if (!v) { notice('トークンの形が違います。発行画面に出た github_pat_… をそのまま貼ってください。', true); return; }
     const noexp = $('su-token-noexp').checked, exp = noexp ? 'none' : $('su-token-exp').value;
-    if (!noexp && !exp) { notice('期限の日付を入れてください（分からなければ「期限なしで発行した」以外のまま、だいたいの日付で）。', true); return; }
+    if (!noexp && !exp) { notice('期限の日付を入れてください。分からなければ、だいたいの日付でかまいません（期限なしで発行したときだけ、「期限なしで発行した」に印を付けます）。', true); return; }
     const ro = $('su-role').value;
     if (ledger.tokens.some(t => sameRepo(t.repo, r) && t.role === ro && secrets[t.id]) &&
         !await ask(`${r} の「${ROLES[ro].label}」のトークンは、もう登録してあります。新しいトークンで置き換えますか？`, '置き換える')) return;

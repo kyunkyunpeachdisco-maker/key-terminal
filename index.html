@@ -6,12 +6,12 @@
 <meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self'; style-src 'self'; img-src 'self' data:; connect-src https://api.github.com wss://game-relay.game-relay-worker.workers.dev; base-uri 'none'; form-action 'none'">
 <meta name="referrer" content="no-referrer">
 <title>キー・ターミナル - アプリのトークンとキーを1か所で</title>
-<meta name="description" content="本当にあった怖いスープ・ドライブワイプ・電脳都市などで使う、データのリポジトリ・GitHub トークン・API キーを1か所で登録し、期限を見張り、端末の間で暗号にして受け渡すページ。">
+<meta name="description" content="本当にあった怖いスープ・ドライブワイプ・Stock Defenders などで使う、データのリポジトリ・GitHub トークン・API キーを1か所で登録し、期限を確認でき、端末の間で暗号にして受け渡すページ。">
 <meta name="theme-color" content="#1f6f5c">
 <link rel="icon" href="icons/favicon-32.png" type="image/png" sizes="32x32">
 <link rel="apple-touch-icon" href="icons/apple-touch-icon.png">
 <meta property="og:title" content="キー・ターミナル - アプリのトークンとキーを1か所で">
-<meta property="og:description" content="本当にあった怖いスープ・ドライブワイプ・電脳都市などで使う、データのリポジトリ・GitHub トークン・API キーを1か所で登録し、期限を見張り、端末の間で暗号にして受け渡すページ。">
+<meta property="og:description" content="本当にあった怖いスープ・ドライブワイプ・Stock Defenders などで使う、データのリポジトリ・GitHub トークン・API キーを1か所で登録し、期限を確認でき、端末の間で暗号にして受け渡すページ。">
 <meta property="og:url" content="https://kyunkyunpeachdisco-maker.github.io/key-terminal/">
 <meta property="og:type" content="website">
 <meta property="og:image" content="https://kyunkyunpeachdisco-maker.github.io/key-terminal/icons/ogp.png">
@@ -37,8 +37,8 @@
   <section id="view-status">
     <div id="legacy" class="card hidden">
       <h2>アプリに保存してある値を取り込む</h2>
-      <p>この端末のアプリに、ここにまだ登録していないトークンやキーが保存されています。取り込むと、ここで期限を見張れます。値は画面に出しません。</p>
-      <p class="note">ここに登録してあるキーは、アプリに別のキーが保存されていても、ここの1本にそろえます（書き換えるのはアプリの保存のほうです）。</p>
+      <p>この端末のアプリに、ここにまだ登録していないトークンやキーが保存されています。取り込むと、ここで期限を確認できます。値は画面に出しません。</p>
+      <p class="note">ここに登録してあるキーは、アプリに別のキーが保存されていても、ここの1本にそろえます。そのとき書き換わるのは、アプリに保存してあるキーのほうです。</p>
       <div id="legacy-list"></div>
     </div>
     <h2>アプリごとの状況</h2>
@@ -81,7 +81,7 @@
         <p>GitHub を操作できる AI（Claude Code など）に貼る、依頼文を作ります。<b>文には、トークンやキーの値は入りません</b>。作ってもらったら、下の欄でリポジトリを登録して、「2. トークン」へ進んでください（トークンの発行は、AI にはできません）。</p>
         <input id="ai-find" type="text" autocomplete="off" spellcheck="false" placeholder="アプリを探す（名前で絞りこむ）">
         <div id="ai-apps"></div>
-        <div class="row" style="margin-top:6px"><button id="ai-pick-all" class="small">まだのものを全部選ぶ</button><button id="ai-pick-none" class="small">選ぶのをやめる</button></div>
+        <div class="row" style="margin-top:6px"><button id="ai-pick-all" class="small">まだのものを全部選ぶ</button><button id="ai-pick-none" class="small">全部外す</button></div>
         <p id="ai-owner-auto" class="note"></p>
         <label id="ai-owner-box">GitHub のユーザー名
           <input id="ai-owner" type="text" autocomplete="off" spellcheck="false" placeholder="例: yourname">
@@ -161,7 +161,7 @@
     <div class="card">
       <h2>まとめて書き出す（買い替え・控え）</h2>
       <p>登録したものを全部、合言葉で暗号にしてファイルにします。読み込むには、<b>ファイルと合言葉の両方</b>が要ります。合言葉はどこにも保存されません。忘れると元に戻せません。</p>
-      <label>合言葉（長めに。12文字以上を目安に）
+      <label>合言葉（12文字以上）
         <span class="row"><input id="bk-pass" type="text" autocomplete="off" spellcheck="false" class="grow"><button id="bk-gen">作る</button></span>
       </label>
       <button id="bk-make" class="primary">書き出す</button>
@@ -222,7 +222,7 @@
   <section id="view-about" class="hidden">
     <div class="card">
       <h2>アプリのリポジトリ・トークン・API キーを、ここ1か所で登録する</h2>
-      <p>このサイトで公開しているアプリ（本当にあった怖いスープ・ドライブワイプ・Stock Defenders など）で使う、データのリポジトリ・GitHub のトークン・API キーを、1か所で登録して見張るページです。</p>
+      <p>このサイトで公開しているアプリ（本当にあった怖いスープ・ドライブワイプ・Stock Defenders など）で使う、データのリポジトリ・GitHub のトークン・API キーを、1か所で登録して、期限を確認するページです。</p>
       <ul>
         <li><b>値はこの端末のブラウザの中だけ</b>に置きます。どこにも送りません（トークンが使えるか確かめるときだけ、GitHub に問い合わせます）</li>
         <li><b>トークンはリポジトリごと</b>に発行します。全部に効く1本は作りません。登録の手続きだけを、ここにまとめます</li>

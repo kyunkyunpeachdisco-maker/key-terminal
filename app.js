@@ -6,7 +6,7 @@
  */
 (function () {
   'use strict';
-  const APP_VERSION = 'v0.2.12';
+  const APP_VERSION = 'v0.2.13';
   const { age, qrcode } = window.KTVendor;
   const $ = id => document.getElementById(id);
   const el = (tag, cls, text) => { const e = document.createElement(tag); if (cls) e.className = cls; if (text != null) e.textContent = text; return e; };
@@ -701,8 +701,8 @@
 
   async function copy(text) {
     if (!text) return;
-    try { await navigator.clipboard.writeText(text); notice('コピーしました。'); }
-    catch (e) { notice('コピーできませんでした。文を長押しして選んでください。', true); }
+    try { await navigator.clipboard.writeText(text); notice('コピーしました。'); return true; }
+    catch (e) { notice('コピーできませんでした。文を長押しして選んでください。', true); return false; }
   }
 
   // ---- ほかの端末とのやり取り（中継役 game-relay 経由。中継役が見るのは暗号にしたものだけ） ----
@@ -730,9 +730,14 @@
     $('rv-state').className = kind === 'err' || kind === 'warn' ? 'warn' : 'note';
     if (kind) { $('rv-box').classList.add('hidden'); rvLink = ''; }   // もう使えないアドレスは消す
   }
+  // アドレスと QR は、初めは隠しておく（画面を人に見せているときに、先に使われないように）
+  function showAddr(on) {
+    $('rv-addr').classList.toggle('hidden', !on);
+    $('rv-show').textContent = on ? 'アドレスと QR を隠す' : 'アドレスと QR を表示する'; $('rv-show').setAttribute('aria-expanded', on);
+  }
   function startReceive(back, want) {
     if (rvStop) rvStop();
-    $('rv-box').classList.add('hidden'); $('rv-back').classList.add('hidden');
+    $('rv-box').classList.add('hidden'); $('rv-back').classList.add('hidden'); showAddr(false);
     const b = back ? safeBack(back) : '';
     const w = want || (b ? wantFromBack(b) : null);
     $('rv-want').textContent = w ? '頼んでいるもの：' + wantText(w) + '（送る端末で「頼まれたものだけ」を選べます）' : '';
@@ -761,7 +766,8 @@
   }
   $('rv-start').onclick = () => startReceive('', null);
   $('rv-stop').onclick = () => { if (rvStop) rvStop(); rvStop = null; rvState('受け取りをやめました。', 'warn'); };
-  $('rv-copy').onclick = () => copy(rvLink);
+  $('rv-copy').onclick = async () => { if (!await copy(rvLink)) showAddr(true); };   // コピーできないときは、長押しで選べるように出す
+  $('rv-show').onclick = () => showAddr($('rv-addr').classList.contains('hidden'));
 
   // 送る側
   const SEND_SS = 'key-terminal-send';

@@ -144,14 +144,16 @@
     <p class="note">端末を買い替えたときや、控えを取っておくときに使います。</p>
     <h2 class="part">ほかの端末から受け取る</h2>
     <div class="card">
-      <p>新しい端末（この画面）で［受け取りを始める］を押すと、アドレスと QR が出ます。トークンやキーが入っている前の端末でそれを開くと、送る画面が開きます。全部移すときは、そこで［全部選ぶ］にして送ってください。</p>
+      <p>新しい端末（この画面）で［受け取りを始める］を押すと、アドレスと QR ができます。トークンやキーが入っている前の端末でそれを開くと、送る画面が開きます。全部移すときは、そこで［全部選ぶ］にして送ってください。</p>
       <button id="rv-start" class="primary">受け取りを始める</button>
       <div id="rv-box" class="hidden">
-        <p class="note">次のアドレスを、前の端末で開いてください（QR はカメラで読めます）。15分のあいだ、1回だけ使えます。</p>
+        <p class="note">アドレスか QR を、前の端末で開いてください。15分のあいだ、1回だけ使えます。</p>
         <p id="rv-want" class="hidden"></p>
-        <div id="rv-qr" class="qr"></div>
-        <p class="note"><a id="rv-link" target="_blank" rel="noopener noreferrer"></a></p>
-        <div class="row"><button id="rv-copy" class="small">アドレスをコピー</button><button id="rv-stop" class="small">やめる</button></div>
+        <div class="row"><button id="rv-copy" class="small">アドレスをコピー</button><button id="rv-show" class="small" aria-expanded="false" aria-controls="rv-addr">アドレスと QR を表示する</button><button id="rv-stop" class="small">やめる</button></div>
+        <div id="rv-addr" class="hidden">
+          <div id="rv-qr" class="qr"></div>
+          <p class="note"><a id="rv-link" target="_blank" rel="noopener noreferrer"></a></p>
+        </div>
       </div>
       <p id="rv-state" class="note"></p>
       <p id="rv-back" class="hidden"><a id="rv-back-link">アプリに戻る</a></p>

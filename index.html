@@ -77,22 +77,27 @@
       <div id="legacy-list"></div>
     </div>
 
+    <!-- アプリのカードの［キーを登録する］や #setup?app&service から来たときは、そのアプリのメニューとして開く（使うサービスだけを出す。#18）。タブから開いたときは、全サービス -->
     <div id="su-keys" class="card">
-      <h2>API キー</h2>
-      <p>AI や読み上げを使うアプリは、サービスの API キーで動きます。キーはサービスごとに1本登録します。同じサービスを使うアプリは、全部その1本を使います。</p>
-      <label>サービス
-        <select id="su-service"></select>
-      </label>
-      <p id="su-key-use"></p>
-      <p>取得先: <a id="su-key-url" target="_blank" rel="noopener"></a></p>
-      <p id="su-key-note" class="note"></p>
-      <label>キー
-        <input id="su-key" type="password" autocomplete="off" spellcheck="false">
-      </label>
-      <label>期限（あれば）
-        <input id="su-key-exp" type="date">
-      </label>
-      <button id="su-save-key" class="primary">キーを登録する</button>
+      <h2 id="su-keys-title">API キー</h2>
+      <p id="su-keys-intro">AI や読み上げを使うアプリは、サービスの API キーで動きます。キーはサービスごとに1本登録します。同じサービスを使うアプリは、全部その1本を使います。</p>
+      <div id="su-key-app" class="hidden"></div>
+      <div id="su-key-form">
+        <label>サービス
+          <select id="su-service"></select>
+        </label>
+        <p id="su-key-use"></p>
+        <p>取得先: <a id="su-key-url" target="_blank" rel="noopener"></a></p>
+        <p id="su-key-note" class="note"></p>
+        <label>キー
+          <input id="su-key" type="password" autocomplete="off" spellcheck="false">
+        </label>
+        <label>期限（あれば）
+          <input id="su-key-exp" type="date">
+        </label>
+        <button id="su-save-key" class="primary">キーを登録する</button>
+      </div>
+      <button id="su-key-app-back" class="small hidden"></button>
     </div>
 
     <!-- Actions の Secret に登録する。キーは、この端末でリポジトリの公開鍵を使って暗号にしてから GitHub に送る。値は画面に出さない -->

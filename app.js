@@ -6,7 +6,7 @@
  */
 (function () {
   'use strict';
-  const APP_VERSION = 'master-a098027';
+  const APP_VERSION = 'master-3a1b16e';
   const { age, qrcode, sealBox } = window.KTVendor;
   const $ = id => document.getElementById(id);
   const el = (tag, cls, text) => { const e = document.createElement(tag); if (cls) e.className = cls; if (text != null) e.textContent = text; return e; };
@@ -165,7 +165,10 @@
     if (v === 'share') renderInvite();
     window.scrollTo(0, 0);
   }
-  document.querySelectorAll('#tabs button').forEach(b => { b.onclick = () => show(b.dataset.view); });
+  // 固定の見出しの実際の高さを --head に入れる（scrollIntoView で欄の頭が見出しに隠れないように。style.css の .card）
+  const headH = () => document.documentElement.style.setProperty('--head', document.querySelector('header').offsetHeight + 'px');
+  headH(); window.addEventListener('resize', headH);
+  document.querySelectorAll('#tabs button').forEach(b => { b.onclick = () => { if (b.dataset.view === 'keys') keyMenu(null); show(b.dataset.view); }; });
 
   // ---- 「アプリ」タブと「登録してあるもの」 ----
   function readLegacy(k) {
@@ -228,7 +231,7 @@
     $('legacy').classList.toggle('hidden', !any);
     $('legacy-notice').classList.toggle('hidden', !any);   // 「アプリ」タブには、見つかったことだけを知らせる
   }
-  $('legacy-open').onclick = () => { show('keys'); $('legacy').scrollIntoView({ block: 'start' }); };
+  $('legacy-open').onclick = () => { keyMenu(null); show('keys'); $('legacy').scrollIntoView({ block: 'start' }); };
   const roleLabel = ro => ROLES[ro] ? ROLES[ro].label : ro;
   // 招待リンクを作れるアプリ（そのリポジトリを登録したアプリが invite を持つとき）
   function inviteAppOf(repo) {
@@ -296,15 +299,47 @@
         c.appendChild(ul);
       }
       if (a.keyNone) c.appendChild(el('p', 'note', a.keyNone));
-      if (missing) { const kb = el('button', 'small', 'キーを登録する'); kb.onclick = () => openKey(missing); c.appendChild(kb); }
+      if (a.services.length) { const kb = el('button', 'small', 'キーを登録する'); kb.onclick = () => openKey(missing || a.services[0], a.id); c.appendChild(kb); }
       box.appendChild(c);
     });
   }
-  // 「キーとトークン」タブの API キーの欄を、そのサービスを選んで開く
-  function openKey(service) {
-    if (service && SERVICES[service]) { $('su-service').value = service; keyFill(); }
+  // 「キーとトークン」タブの API キーの欄を開く。app があれば、そのアプリのメニューとして開く（使うサービスだけ。#18）
+  //   キーはサービスごとに1本で、どのアプリのメニューで登録しても、同じサービスを使うアプリ全部で使える
+  function openKey(service, app) {
+    keyMenu(appById(app) || null);
+    if (service && [...$('su-service').options].some(o => o.value === service)) { $('su-service').value = service; keyFill(); }
     show('keys'); $('su-keys').scrollIntoView({ block: 'start' });
   }
+  let keyApp = null;   // API キーの欄を、どのアプリのメニューとして開いているか（null＝全サービス）
+  function keyMenu(a) {
+    keyApp = a || null;
+    const svc = $('su-service'), cur = svc.value, list = a ? a.services : Object.keys(SERVICES);
+    svc.textContent = '';
+    list.forEach(k => svc.appendChild(new Option(SERVICES[k].name + (a && a.keyUse && a.keyUse[k] ? `（${a.keyUse[k].need}）` : ''), k)));
+    if (list.includes(cur)) svc.value = cur;
+    $('su-keys-title').textContent = a ? `${a.name}の API キー` : 'API キー';
+    $('su-keys-intro').textContent = a ? `${a.name}で使うキーだけを出しています。キーはサービスごとに1本の登録で、ほかのアプリと共有します。ここで登録したキーは、同じサービスを使うほかのアプリでも使えます。` : 'AI や読み上げを使うアプリは、サービスの API キーで動きます。キーはサービスごとに1本登録します。同じサービスを使うアプリは、全部その1本を使います。';
+    $('su-keys-intro').classList.toggle('hidden', !!a && !a.services.length);
+    const box = $('su-key-app'); box.textContent = '';
+    if (a) {
+      if (!a.services.length) box.appendChild(el('p', '', 'このアプリは、API キーを使いません。'));
+      else {
+        box.appendChild(el('p', '', 'このアプリで使うキー：'));
+        const ul = el('ul', 'items');
+        a.services.forEach(k => { const u = (a.keyUse || {})[k] || {}; const li = el('li'); li.appendChild(el('span', 'what', `${SERVICES[k].name}：${u.need ? u.need + '。' : ''}${u.what || ''}${keyOf(k) ? '登録済みです。' : 'まだ登録していません。'}`)); ul.appendChild(li); });
+        box.appendChild(ul);
+        if (a.keyNone) box.appendChild(el('p', 'note', a.keyNone));
+      }
+    }
+    box.classList.toggle('hidden', !a);
+    $('su-key-form').classList.toggle('hidden', !!a && !a.services.length);
+    $('su-key-use').classList.toggle('hidden', !!a);
+    const back = $('su-key-app-back');
+    back.textContent = a ? `${a.name}のカードに戻る` : '';
+    back.classList.toggle('hidden', !a);
+    keyFill();
+  }
+  $('su-key-app-back').onclick = () => { const a = keyApp; if (!a) return; show('apps'); $('app-' + a.id).scrollIntoView({ block: 'start' }); };
   // 「登録してあるもの」：トークン・キー・リポジトリの登録と期限。トークンは［確かめる］［消す］、リポジトリの登録は［消す］
   function renderExpiry() {
     const appName = id => (appById(id) || RETIRED.find(x => x.id === id) || { name: id }).name;
@@ -513,6 +548,7 @@
     $('su-key').value = '';
     notice(`${SERVICES[s].name} のキーを登録しました。`);
     renderStatus();
+    if (keyApp) keyMenu(keyApp);
     showBack();
   };
   // アプリから来たときの［アプリに戻る］（「アプリ」「キーとトークン」「渡す・移す」の各タブに置く）
@@ -537,10 +573,11 @@
     if (a) { $('su-app').value = a.id; setupFill(); }
     if ((role === 'friend-ro' || role === 'friend-rw') && a && a.invite) { openInvite(a.id); return; }
     if (secret) {
+      keyMenu(null);
       if (service && SERVICES[service]) { $('su-service').value = service; keyFill(); }
       show('keys'); renderSecret(); scPrefill(service, secret); $('su-secret').scrollIntoView({ block: 'start' }); return;
     }
-    if (service && SERVICES[service]) { openKey(service); return; }
+    if (service != null && (a || SERVICES[service])) { openKey(service, a && a.id); return; }   // アプリから service 付きで来たら、そのアプリのメニュー（使わないアプリでは、使わないと出す）
     show('apps');
     if (a) $('app-' + a.id).scrollIntoView({ block: 'start' });
   }

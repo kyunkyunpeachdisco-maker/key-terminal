@@ -7,6 +7,8 @@ html, body { margin: 0; }
 body { font-family: system-ui, -apple-system, "Hiragino Sans", "Noto Sans JP", sans-serif; background: var(--bg); color: var(--ink); line-height: 1.6; min-height: 100dvh; }
 header { position: sticky; top: 0; z-index: 5; background: var(--c); color: #fff; padding: 10px 14px 0; }
 header h1 { margin: 0 0 6px; font-size: 18px; }
+/* 欄へスクロールしたとき、固定の見出し（header）に隠れないよう、その高さ分を空ける。--head は app.js が実際の高さを入れる */
+.card { scroll-margin-top: calc(var(--head, 90px) + 8px); }
 #tabs { display: flex; gap: 4px; overflow-x: auto; scrollbar-width: none; -webkit-overflow-scrolling: touch; }
 #tabs::-webkit-scrollbar { display: none; }
 #tabs button { flex: none; background: transparent; color: #fff; border: 0; border-bottom: 3px solid transparent; padding: 6px 10px; font-size: 15px; cursor: pointer; }

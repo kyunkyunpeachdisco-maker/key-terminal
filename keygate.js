@@ -20,7 +20,7 @@
  *   keygate.getLinkInfo()                       // GitHub 連携の様子 { login }。連携していなければ null
  *   keygate.setupUrl({ app: 'honkowa-soup', role: 'owner-rw', back: location.href })
  *                                               // ターミナルで設定する画面のアドレス。未登録のときに画面に出す
- *                                               // 開く先：app だけ → 「アプリ」タブのそのアプリの欄／service → 「キーとトークン」の API キー／
+ *                                               // 開く先：app だけ → 「アプリ」タブのそのアプリの欄／service → 「キーとトークン」の API キー（app も付けると、そのアプリのメニューとして開く）／
  *                                               //   role: 'friend-ro' → 「渡す・移す」の招待リンク
  *   keygate.receiveUrl({ back: location.href }) // ほかの端末から送ってもらう入口（AI のブラウザで開いたときなど）
  *   keygate.receiveUrl({ back, apps: ['honkowa-soup'], keys: ['gemini'] })

@@ -6,7 +6,7 @@
  */
 (function () {
   'use strict';
-  const APP_VERSION = 'master-04fb5bd';
+  const APP_VERSION = 'master-c43788e';
   const { age, qrcode, sealBox } = window.KTVendor;
   const $ = id => document.getElementById(id);
   const el = (tag, cls, text) => { const e = document.createElement(tag); if (cls) e.className = cls; if (text != null) e.textContent = text; return e; };
@@ -44,7 +44,7 @@
     { id: 'drive-wipe', name: 'ドライブワイプ', path: 'drive-wipe/', repoName: 'drive-wipe-data',
       roles: { 'owner-rw': 'drive-wipe' }, services: ['gemini', 'youtube', 'gtts'],
       // Actions の Secret の行は、保存先の Actions がキーを読むアプリだけに出す（第5弾。怖いスープの保存先には Actions がないので出さない）
-      secret: '保存先の Actions が、音声を作るときにキーを読みます。',
+      secret: '保存先の Actions が、台本の材料にする動画を記録するときに、Gemini と YouTube Data API のキーを読みます。',
       keyUse: { gemini: { need: '必須', what: '動画の解析と台本づくり、Gemini の声での読み上げに使います。' },
                 youtube: { need: '任意', what: '動画のコメントを読み上げるときだけ使います。' },
                 gtts: { need: '任意', what: '読み上げを Google Cloud の声にするときだけ使います。' } },
@@ -285,7 +285,7 @@
   function appBadge(a) {
     const on = linkOn(), l = on ? linkRepoOf(a) : null, tok = ownTokenOf(a);
     if (l) return l.push ? { cls: 'ok', text: '連携で読み書きできる' } : { cls: 'soon', text: '連携で読むだけ' };
-    if (tok) return { cls: stateOf(tok.expires).cls === 'bad' ? 'bad' : 'ok', text: 'トークンで使っている' };
+    if (tok) return stateOf(tok.expires).cls === 'bad' ? { cls: 'bad', text: 'トークンの期限が切れている' } : { cls: 'ok', text: 'トークンで使っている' };
     if (on) return { cls: 'soon', text: '保存先がまだ連携にない' };
     return { cls: 'none', text: '未連携' };
   }
@@ -299,7 +299,7 @@
   }
   // 「アプリ」：アプリごとのカード（状態・保存先・API キーの数）と［設定を開く］。設定は、アプリの設定画面で
   function renderApps() {
-    $('apps-note').textContent = linkOn() ? 'アプリを選ぶと、そのアプリの保存先・API キー・Secret・招待リンク・トークンを設定できます。' : '上で連携してから、アプリを選んで保存先を設定してください。API キーだけなら、連携しなくても、アプリを選んで登録できます。';
+    $('apps-note').textContent = linkOn() ? 'アプリを選ぶと、そのアプリで使う項目（保存先やトークンなど）を設定できます。' : '上で連携してから、アプリを選んで保存先を設定してください。API キーだけなら、連携しなくても、アプリを選んで登録できます。';
     const box = $('app-cards'); box.textContent = '';
     APPS.forEach(a => {
       const c = el('div', 'card app-card'); c.id = 'app-' + a.id;
@@ -353,7 +353,7 @@
   function renderAppHead() {
     const a = curApp; if (!a) return;
     $('ap-title').textContent = `${a.name}の設定`;
-    $('ap-intro').textContent = 'GitHub 連携と API キーは、ほかのアプリと共有です。ここで登録したキーは、同じサービスを使うほかのアプリでも使えます。';
+    $('ap-intro').textContent = a.services.length ? 'GitHub 連携と API キーは、ほかのアプリと共有です。ここで登録したキーは、同じサービスを使うほかのアプリでも使えます。' : 'GitHub 連携は、ほかのアプリと共有です。';
     const bd = $('ap-badge'); bd.textContent = ''; bd.appendChild(badge(appBadge(a)));
     $('ap-nokey').classList.toggle('hidden', !!a.services.length);
     const box = $('ap-rows'); box.textContent = '';
@@ -373,7 +373,8 @@
     const on = linkOn(), l = on ? linkRepoOf(a) : null;
     appRepoLines(a, box, rowState(a, 'store'));
     if (!on) {
-      box.appendChild(el('p', '', '保存するには、先に GitHub と連携してください。連携は、「アプリ」の画面の上の「GitHub 連携」でします。'));
+      const tok = ownTokenOf(a), tokOk = tok && stateOf(tok.expires).cls !== 'bad';
+      box.appendChild(el('p', '', tokOk ? '今は、登録したトークンで保存しています。連携で保存したいときは、「アプリ」の画面の上の「GitHub 連携」で連携してください。' : '保存するには、先に GitHub と連携してください。連携は、「アプリ」の画面の上の「GitHub 連携」でします。'));
       const go = el('button', 'small', 'GitHub 連携の欄へ');
       go.onclick = () => { if (location.hash.startsWith('#app=')) setHash('', null); show('apps'); $('link-status').scrollIntoView({ block: 'start' }); };
       box.appendChild(go);
@@ -583,8 +584,8 @@
         notice(`使えます：${t.repo} を読めました（${j.private ? '非公開' : '公開'}・${p.push ? '書き込みもできる' : '読むだけ'}）。`);
       } else if (r.status === 401) notice('使えません：トークンが無効か、期限が切れています。発行し直して入れ直してください。', true);
       else if (r.status === 404 || r.status === 403) notice(`使えません：このトークンでは ${t.repo} が見えません。発行画面で、このリポジトリを選んだか確かめてください。`, true);
-      else notice(`確かめられませんでした（GitHub の応答 ${r.status}）。`, true);
-    } catch (e) { notice('確かめられませんでした（通信できません）。', true); }
+      else notice(`確かめられませんでした（GitHub の応答 ${r.status}）。少し待ってから、もう一度［確かめる］を押してください。`, true);
+    } catch (e) { notice('確かめられませんでした。GitHub と通信できませんでした。通信を確かめてから、もう一度［確かめる］を押してください。', true); }
   }
 
   // ---- アプリの設定の「API キー」と「トークン」（連携の代わりに使う、自分用のトークン） ----
@@ -812,15 +813,16 @@
       $('iv-out').classList.remove('hidden'); $('iv-qr').classList.add('hidden'); $('iv-qr').textContent = '';
       $('iv-show').setAttribute('aria-expanded', 'false'); $('iv-show').textContent = 'QR を表示する';
       notice('招待リンクを作りました。');
-    } catch (e) { notice('招待リンクを作れませんでした。通信できません。', true); }
+    } catch (e) { notice('招待リンクを作れませんでした。GitHub と通信できませんでした。通信を確かめてから、もう一度［招待リンクを作る］を押してください。', true); }
     finally { $('iv-make').disabled = false; }
   };
   $('iv-name').addEventListener('input', () => { if (ivUrl) renderInvite(); });
-  $('iv-copy').onclick = () => copy(ivUrl);
+  const IV_COPY_FAIL = 'コピーできませんでした。［送る］か［QR を表示する］で、友達に渡してください。';
+  $('iv-copy').onclick = () => copy(ivUrl, IV_COPY_FAIL);
   $('iv-share').onclick = async () => {
     const a = ivApp(); if (!ivUrl || !a) return;
     try { await navigator.share({ title: a.name, text: `「${$('iv-name').value.trim() || a.name}」の${a.invite.what}への招待`, url: ivUrl }); }
-    catch (e) { if (e.name !== 'AbortError') copy(ivUrl); }
+    catch (e) { if (e.name !== 'AbortError') copy(ivUrl, IV_COPY_FAIL); }
   };
   $('iv-show').onclick = () => {
     const box = $('iv-qr'), open = box.classList.contains('hidden');
@@ -1133,7 +1135,7 @@
   $('bk-make').onclick = async () => {
     const pass = $('bk-pass').value.trim();
     if (pass.length < 12) { notice('合言葉は12文字以上にしてください（［作る］でも作れます）。', true); return; }
-    if (!ledger.tokens.length && !ledger.keys.length) { notice('書き出すものがありません。', true); return; }
+    if (!ledger.tokens.length && !ledger.keys.length) { notice('書き出すものがありません。メニューの「アプリ」でトークンかキーを登録してから、書き出してください。', true); return; }
     notice('暗号にしています…');
     try {
       const bytes = await seal(pack('backup', ledger.tokens.map(t => t.id), ledger.keys.map(k => k.id)), pass);
@@ -1142,12 +1144,12 @@
       document.body.appendChild(a); a.click(); a.remove(); setTimeout(() => URL.revokeObjectURL(a.href), 1000);
       $('bk-msg').textContent = `書き出しました（key-terminal-${today()}.age）。合言葉は、ファイルとは別の所に控えてください。`;
       notice('書き出しました。');
-    } catch (e) { notice('書き出せませんでした。', true); }
+    } catch (e) { notice('書き出せませんでした。ページを読み込み直してから、もう一度［書き出す］を押してください。', true); }
   };
   $('im-open').onclick = async () => {
     let text = $('im-text').value;
     const f = $('im-file').files[0];
-    if (f) { if (f.size > 2000000) { notice('ファイルが大きすぎます。', true); return; } text = await f.text(); }
+    if (f) { if (f.size > 2000000) { notice('ファイルが大きすぎます（2MB まで）。キー・ターミナルで書き出した、名前が .age で終わるファイルを選んでください。', true); return; } text = await f.text(); }
     await openInto(text, $('im-pass').value.trim(), $('im-result'));
     $('im-pass').value = '';
   };
@@ -1262,10 +1264,11 @@
   };
   $('ai-setup-copy').onclick = () => copy($('ai-setup').value);
 
-  async function copy(text) {
+  // fail：コピーできなかったときの次の手（文を画面に出さない所では、ほかの渡し方を言う）
+  async function copy(text, fail) {
     if (!text) return;
     try { await navigator.clipboard.writeText(text); notice('コピーしました。'); return true; }
-    catch (e) { notice('コピーできませんでした。文を長押しして選んでください。', true); return false; }
+    catch (e) { notice(fail || 'コピーできませんでした。文を長押しして選んでください。', true); return false; }
   }
 
   // ---- ほかの端末とのやり取り（中継役 game-relay 経由。中継役が見るのは暗号にしたものだけ） ----
@@ -1397,7 +1400,7 @@
     $('sd-want').classList.toggle('hidden', !w);
     $('sd-pick').classList.toggle('hidden', !!w);   // 頼まれたものがあるときは、範囲の選びで印を付ける
     $('sd-elsewhere').classList.toggle('hidden', !!document.querySelector('#sd-items input'));   // 登録が無い＝いつもと別のブラウザで開いた
-    if (w) { const m = wantIds(w).missing; $('sd-want-text').textContent = '頼まれているもの：' + wantText(w) + '。' + (m.length ? 'このうち' + m.join('、') + 'は、ほかの端末で送ってください。' : ''); }
+    if (w) { const m = wantIds(w).missing; $('sd-want-text').textContent = '頼まれているもの：' + wantText(w) + '。' + (m.length ? 'このうち' + m.join('、') + 'は、この端末に登録してありません。ほかの端末に登録してあれば、その端末でこのアドレスを開いて送ってください。どの端末にも無ければ、メニューの「アプリ」で登録してから送ってください。' : ''); }
   }
   // 送る画面を、貼る欄から開く（アドレスを、いつもと別のブラウザでもらったとき）
   function openSendPaste() {

@@ -6,7 +6,7 @@
  */
 (function () {
   'use strict';
-  const APP_VERSION = 'master-874ee36';
+  const APP_VERSION = 'master-a098027';
   const { age, qrcode, sealBox } = window.KTVendor;
   const $ = id => document.getElementById(id);
   const el = (tag, cls, text) => { const e = document.createElement(tag); if (cls) e.className = cls; if (text != null) e.textContent = text; return e; };
@@ -29,12 +29,13 @@
   // legacy：アプリが自分で保存している場所（取り込み用）
   const APPS = [
     { id: 'honkowa-soup', name: '本当にあった怖いスープ', path: 'honkowa-soup/', repoName: 'honkowa-soup-data',
-      // 友達に渡す読み書き（friend-rw）は新しく作らない（2026-12-13。問題を追加できる招待は共同編集者の招待に変えた）。前に登録した分は、状況にそのまま出る
+      // 友達に渡す読み書き（friend-rw）は新しく作らない（2026-12-13。問題を追加できる招待は共同編集者の招待に変えた）。前に登録した分は、「登録してあるもの」にそのまま出る
       roles: { 'owner-rw': 'honkowa-soup', 'friend-ro': 'honkowa-soup-friends' },
       services: ['gemini', 'groq'],
       // 友達への招待リンク（読むだけ）。アプリの #i= の受け口と同じ形（{ r: リポジトリ, t: トークン, n: 名前 }）で作る
       invite: { hash: 'i', what: '問題集', nameLabel: '問題集の名前（友達の画面に出ます）',
-                warn: '招待リンクを知っている人は誰でも、問題集（答えを含む）を読めます。渡すのをやめたいときは、GitHub でこのトークンを削除してください（リンクが使えなくなります）。トークンの期限が切れたときも、リンクは使えなくなります。' },
+                warn: '招待リンクを知っている人は誰でも、問題集（答えを含む）を読めます。渡すのをやめたいときは、GitHub でこのトークンを削除してください（リンクが使えなくなります）。トークンの期限が切れたときも、リンクは使えなくなります。',
+                collab: '問題を追加できる招待は、本当にあった怖いスープの中で作ります。GitHub でリポジトリの共同編集者に招待した友達が使うので、リンクにトークンは入りません。' },
       // キーごとの使い道（#18）。need：必須か任意か（いつ要るか）
       keyUse: { gemini: { need: 'AI が審判のとき（AI と遊ぶとき）は必須', what: 'AI の審判に使います。' },
                 groq: { need: '任意', what: 'Gemini の回数が足りないときの予備に使います。' } },
@@ -56,7 +57,7 @@
       legacy: { repo: 'jtld-election-gh-repo', token: 'jtld-election-gh-pat', keys: {} } },
   ];
   const appById = id => APPS.find(a => a.id === id);
-  // 一覧から外したアプリ（#20）。この端末に前の登録が残っていれば、状況タブに「一覧から外したアプリ」として出し、消せるようにする（消すまでは残る）
+  // 一覧から外したアプリ（#20）。この端末に前の登録が残っていれば、「キーとトークン」タブの「登録してあるもの」に「一覧から外したアプリ」として出し、消せるようにする（消すまでは残る）
   const RETIRED = [{ id: 'ohire', name: 'Ohire' }, { id: 'note-analyzer', name: 'note アナライザー' }];
   // GitHub 連携（GitHub App）。名前は 2026-12-11 に登録した App「key-terminal」（https://github.com/apps/key-terminal）
   const GH_APP_SLUG = 'key-terminal';
@@ -80,7 +81,7 @@
   const save = () => { lsSet(LEDGER, JSON.stringify(ledger)); lsSet(SECRETS, JSON.stringify(secrets)); };
   // ほかのタブ（同じ github.io のアプリを含む）で変わったら読み直す
   window.addEventListener('storage', e => {
-    if (e.key === LEDGER || e.key === SECRETS) { ledger = readJson(LEDGER, ledger); secrets = readJson(SECRETS, secrets); renderStatus(); renderLink(); }
+    if (e.key === LEDGER || e.key === SECRETS) { ledger = readJson(LEDGER, ledger); secrets = readJson(SECRETS, secrets); renderLink(); }
   });
   const device = () => (lsGet(DEVICE) || '').slice(0, 40);
   const newId = () => [...crypto.getRandomValues(new Uint8Array(8))].map(b => b.toString(16).padStart(2, '0')).join('');
@@ -151,18 +152,22 @@
   }
 
   // ---- 画面の切り替え ----
-  const VIEWS = ['status', 'setup', 'transfer', 'about', 'send']; // send は、受け取りのアドレスから開く専用の画面。タブには出さない（#37） // 受け渡しと書き出しは「ほかの端末へ」にまとめた（#33）。AI に貼る文は、状況と登録の中へ移した（#32）
+  // 目的別のタブ（2026-12-13）：apps＝遊ぶために要るもの（連携と保存先）／keys＝キーとトークンの管理／share＝友達に渡す・ほかの端末へ移す
+  // send は、受け取りのアドレスから開く専用の画面。タブには出さない（#37）
+  const VIEWS = ['apps', 'keys', 'share', 'about', 'send'];
+  const OLD_VIEWS = { status: 'apps', setup: 'apps', transfer: 'share' };   // 前のタブの名前（#status など）で開かれたとき
   function show(v) {
     VIEWS.forEach(x => $('view-' + x).classList.toggle('hidden', x !== v));
     document.querySelectorAll('#tabs button').forEach(b => b.classList.toggle('on', b.dataset.view === v));
     $('tabs').classList.toggle('hidden', v === 'send');   // 送る画面は、ほかのタブを見せずに、送ることだけにする
-    if (v === 'status') renderStatus();
-    if (v === 'setup') renderAiApps(); // ほかのタブで登録したら、依頼文の一覧の状態を出し直す（#15）
+    if (v === 'apps' || v === 'keys') renderStatus();
+    if (v === 'keys') renderAiApps(); // ほかのタブで登録したら、依頼文の一覧の状態を出し直す（#15）
+    if (v === 'share') renderInvite();
     window.scrollTo(0, 0);
   }
   document.querySelectorAll('#tabs button').forEach(b => { b.onclick = () => show(b.dataset.view); });
 
-  // ---- 状況 ----
+  // ---- 「アプリ」タブと「登録してあるもの」 ----
   function readLegacy(k) {
     let v = lsGet(k);
     if (v == null) return '';
@@ -213,115 +218,147 @@
           n++;
         }
         save(); renderStatus();
-        const noRepo = f.newToken && !f.repo ? `${a.name}のトークンは、どのリポジトリのトークンか分からないので取り込みませんでした。「登録する」で登録してください。` : '';
-        if (n) notice(`${a.name}の分を取り込みました。期限は分からないので「期限不明」になっています。分かれば「登録する」で入れ直してください。` + (noRepo ? '\n' + noRepo : ''), !!noRepo);
+        const noRepo = f.newToken && !f.repo ? `${a.name}のトークンは、どのリポジトリのトークンか分からないので取り込みませんでした。下の「トークン（連携の代わりに使うとき）」で登録してください。` : '';
+        if (n) notice(`${a.name}の分を取り込みました。期限は分からないので「期限不明」になっています。分かれば、下の「登録してあるもの」の［書く］で日付を書いてください。` + (noRepo ? '\n' + noRepo : ''), !!noRepo);
         else if (noRepo) notice(noRepo, true);
       };
       row.appendChild(b);
       list.appendChild(row);
     });
     $('legacy').classList.toggle('hidden', !any);
+    $('legacy-notice').classList.toggle('hidden', !any);   // 「アプリ」タブには、見つかったことだけを知らせる
   }
-  function tokenItem(t) {
-    const li = el('li');
-    const w = el('span', 'what');
-    w.appendChild(el('span', '', `トークン：${ROLES[t.role] ? ROLES[t.role].label : t.role}`));
-    if (t.device) w.appendChild(el('span', 'note', `（${t.device}で登録）`));
-    li.appendChild(w);
-    const r = el('span', 'row');
-    r.appendChild(badge(secrets[t.id] ? stateOf(t.expires) : { cls: 'bad', text: '値がない' }));
-    const chk = el('button', 'small', '確かめる'); chk.onclick = () => checkToken(t); r.appendChild(chk);
-    const ia = t.role === 'friend-ro' && inviteAppOf(t.repo);
-    if (ia) { const iv = el('button', 'small', '招待リンク'); iv.onclick = () => { openSetup({ app: ia.id, role: 'friend-ro' }); $('su-repo').value = t.repo; renderInvite(); $('su-invite').scrollIntoView(); }; r.appendChild(iv); }
-    const del = el('button', 'small', '消す');
-    del.onclick = async () => { if (await ask(`このトークン（${t.repo}・${ROLES[t.role] ? ROLES[t.role].label : t.role}）をこの端末の登録から消しますか？\nGitHub のトークン自体は消えません。`, '消す')) { removeToken(t.id); renderStatus(); } };
-    r.appendChild(del);
-    li.appendChild(r);
-    return li;
-  }
+  $('legacy-open').onclick = () => { show('keys'); $('legacy').scrollIntoView({ block: 'start' }); };
+  const roleLabel = ro => ROLES[ro] ? ROLES[ro].label : ro;
   // 招待リンクを作れるアプリ（そのリポジトリを登録したアプリが invite を持つとき）
   function inviteAppOf(repo) {
     const r = ledger.repos.find(x => sameRepo(x.repo, repo)), a = r && appById(r.app);
     return a && a.invite ? a : null;
   }
+  // 連携の様子（「アプリ」タブ）と、連携を前提にした文を出し直す
   function renderStatus() {
     renderLegacy();
-    $('ls-text').textContent = linkOn() ? `GitHub の ${ledger.link.login} と連携しています。連携で使えるリポジトリは ${linkRepos().length} 件です。` : 'GitHub とは、まだ連携していません。';
+    $('ls-text').textContent = linkOn() ? `GitHub の ${ledger.link.login} と連携しています。連携が届くリポジトリは ${linkRepos().length} 件です。` : 'GitHub とは、まだ連携していません。';
+    renderApps();
+    renderExpiry();
+    renderSecret();
+  }
+  // そのアプリの、自分用のトークン（値があるもの）
+  function ownTokenOf(a) {
+    const repos = ledger.repos.filter(r => r.app === a.id);
+    return ledger.tokens.find(t => t.role === 'owner-rw' && secrets[t.id] && repos.some(r => sameRepo(r.repo, t.repo))) || null;
+  }
+  // 「アプリ」タブ：アプリごとの保存先（連携に入っているか、加える手順）と、使うキー。トークンの行と期限は「キーとトークン」タブ
+  function renderApps() {
+    const on = linkOn();
+    $('apps-note').textContent = on ? 'アプリの保存先のリポジトリを連携に加えると、そのアプリで記録や作品を保存できます。' : '上で連携すると、ここでアプリの保存先を連携に加えられます。';
     const box = $('app-cards'); box.textContent = '';
-    const gone = RETIRED.filter(a => ledger.repos.some(r => r.app === a.id)).map(a => ({ ...a, retired: true, services: [] }));
-    [...APPS, ...gone].forEach(a => {
-      const c = el('div', 'card app-card');
+    APPS.forEach(a => {
+      const c = el('div', 'card app-card'); c.id = 'app-' + a.id;
       const head = el('div', 'head');
-      head.appendChild(el('b', '', a.name + (a.retired ? '（一覧から外したアプリ）' : '')));
-      const repos = ledger.repos.filter(r => r.app === a.id);
-      const toks = ledger.tokens.filter(t => repos.some(r => sameRepo(r.repo, t.repo)));
+      head.appendChild(el('b', '', a.name));
+      const l = on ? linkRepoOf(a) : null, tok = ownTokenOf(a);
       let st;
-      if (!repos.length) st = { cls: 'none', text: '未作成' };
-      else if (!toks.length) st = { cls: 'soon', text: 'リポジトリのみ' };
-      else {
-        const worst = toks.map(t => stateOf(t.expires)).sort((x, y) => ['bad', 'soon', 'none', 'ok'].indexOf(x.cls) - ['bad', 'soon', 'none', 'ok'].indexOf(y.cls))[0];
-        st = worst.cls === 'bad' ? { cls: 'bad', text: '期限切れあり' } : worst.cls === 'soon' ? { cls: 'soon', text: '期限間近' } : { cls: 'ok', text: 'トークン登録済み' };
-      }
-      if (st.cls !== 'ok' && repos.some(r => linkHas(r.repo))) st = { cls: 'ok', text: '連携で使える' };
+      if (l) st = l.push ? { cls: 'ok', text: '連携で読み書きできる' } : { cls: 'soon', text: '連携で読むだけ' };
+      else if (tok) st = { cls: stateOf(tok.expires).cls === 'bad' ? 'bad' : 'ok', text: 'トークンで使っている' };
+      else if (on) st = { cls: 'soon', text: '保存先がまだ連携にない' };
+      else st = { cls: 'none', text: '未連携' };
       head.appendChild(badge(st));
       c.appendChild(head);
-      const ul = el('ul', 'items');
-      repos.forEach(r => {
-        const li = el('li');
-        li.appendChild(el('span', 'what', `リポジトリ：${r.repo}`));
-        const d = el('button', 'small', '消す');
-        d.onclick = async () => {
-          if (!await ask(`リポジトリ ${r.repo} の登録を消しますか？\nこのリポジトリのトークンの登録も消えます（GitHub のリポジトリとトークン自体は消えません）。`, '消す')) return;
-          ledger.tokens.filter(t => sameRepo(t.repo, r.repo)).forEach(t => removeToken(t.id));
-          ledger.repos = ledger.repos.filter(x => x !== r); save(); renderStatus();
-        };
-        li.appendChild(d);
-        ul.appendChild(li);
-        const lr = linkRepos().find(l => sameRepo(l.repo, r.repo));
-        if (lr) { const li2 = el('li'); li2.appendChild(el('span', 'what', `GitHub 連携：${lr.push ? '読み書き' : '読むだけ'}できます`)); li2.appendChild(badge({ cls: 'ok', text: '期限なし' })); ul.appendChild(li2); }
-        ledger.tokens.filter(t => sameRepo(t.repo, r.repo)).forEach(t => ul.appendChild(tokenItem(t)));
-      });
-      a.services.forEach(s => {
-        const k = ledger.keys.find(x => x.service === s);
-        const li = el('li');
-        li.appendChild(el('span', 'what', `${SERVICES[s].name} のキー`));
-        li.appendChild(badge(k && secrets[k.id] ? stateOf(k.expires) : { cls: 'none', text: '未登録' }));
-        ul.appendChild(li);
-      });
-      c.appendChild(ul);
-      if (a.retired) { // 一覧から外したアプリ：登録は消すまでこの端末に残る。要らなければ、上の［消す］で消せる
-        c.appendChild(el('p', 'note', 'このアプリは、一覧から外しました。この端末に残っている登録は、消すまで残ります（ほかの端末へ送るときや書き出しにも入ります）。要らなければ、リポジトリの［消す］で、トークンの登録と一緒に消せます。'));
-        box.appendChild(c); return;
+      const repo = l ? l.repo : (ledger.repos.find(r => r.app === a.id) || {}).repo;
+      if (repo) c.appendChild(el('p', 'repo', `保存先：${repo}`));
+      if (!l && tok && stateOf(tok.expires).cls === 'bad') c.appendChild(el('p', 'warn', 'トークンの期限が切れています。「キーとトークン」タブの「登録してあるもの」で確かめてください。'));
+      if (on && !l) {
+        c.appendChild(el('p', '', '保存先を連携に加えるには、次の順に進めてください。'));
+        const ol = el('ol');
+        const li1 = el('li'), a1 = el('a', '', '保存先のリポジトリの作成画面');
+        a1.href = newRepoUrl(a); a1.target = '_blank'; a1.rel = 'noopener';
+        li1.append(a1, document.createTextNode(`を開き、「Create repository」を押します。名前（${a.repoName}）と「Private」は入力済みです。すでに作ってあれば、この手順は飛ばしてください。`));
+        const li2 = el('li'), a2 = el('a', '', 'キー・ターミナルに保存先を選ばせる画面');
+        a2.href = `https://github.com/apps/${GH_APP_SLUG}/installations/new`;
+        a2.addEventListener('click', () => rememberReturn(a.id));
+        li2.append(a2, document.createTextNode(`を開きます。「Only select repositories」を選び、${a.repoName} を選んで保存すると、この画面に戻ります。`));
+        ol.append(li1, li2); c.appendChild(ol);
+        const re = el('button', 'small', '選んだリポジトリを読み直す');
+        re.onclick = async () => { re.disabled = true; const ok = await refreshLinkRepos(); re.disabled = false; renderStatus(); if (ok && linkRepoOf(a)) { notice(`${a.name} の保存先を、連携で使えるようになりました。`); showBack(); } };
+        c.appendChild(re);
+        c.appendChild(el('p', 'note', 'この画面に戻ってこなかったときは、［選んだリポジトリを読み直す］を押してください。'));
       }
-      const go = el('button', 'small', repos.length ? '登録・入れ直し' : '設定する');
-      go.onclick = () => { openSetup({ app: a.id }); };
-      c.appendChild(go);
+      // 使うキー：必須か任意か、登録済みか。未登録があれば、そのキーの登録欄へ
+      let missing = '';
+      if (a.services.length) {
+        const ul = el('ul', 'items');
+        a.services.forEach(s => {
+          const has = !!keyOf(s), need = ((a.keyUse || {})[s] || {}).need || '';
+          if (!has && !missing) missing = s;
+          const li = el('li'); li.appendChild(el('span', 'what', `${SERVICES[s].name}のキー：${need ? need + '。' : ''}${has ? '登録済みです。' : 'まだ登録していません。'}`)); ul.appendChild(li);
+        });
+        c.appendChild(ul);
+      }
+      if (a.keyNone) c.appendChild(el('p', 'note', a.keyNone));
+      if (missing) { const kb = el('button', 'small', 'キーを登録する'); kb.onclick = () => openKey(missing); c.appendChild(kb); }
       box.appendChild(c);
     });
-    renderExpiry();
   }
+  // 「キーとトークン」タブの API キーの欄を、そのサービスを選んで開く
+  function openKey(service) {
+    if (service && SERVICES[service]) { $('su-service').value = service; keyFill(); }
+    show('keys'); $('su-keys').scrollIntoView({ block: 'start' });
+  }
+  // 「登録してあるもの」：トークン・キー・リポジトリの登録と期限。トークンは［確かめる］［消す］、リポジトリの登録は［消す］
   function renderExpiry() {
+    const appName = id => (appById(id) || RETIRED.find(x => x.id === id) || { name: id }).name;
     const rows = [
-      ...ledger.tokens.map(t => ({ what: `${t.repo}（${ROLES[t.role] ? ROLES[t.role].label : t.role}）`, exp: t.expires, has: !!secrets[t.id], ref: t })),
-      ...ledger.keys.map(k => ({ what: `${SERVICES[k.service] ? SERVICES[k.service].name : k.service} のキー`, exp: k.expires, has: !!secrets[k.id], ref: k })),
+      ...ledger.tokens.map(t => ({ kind: 't', what: `${t.repo}（${roleLabel(t.role)}）`, exp: t.expires, has: !!secrets[t.id], ref: t })),
+      ...ledger.keys.map(k => ({ kind: 'k', what: `${SERVICES[k.service] ? SERVICES[k.service].name : k.service} のキー`, exp: k.expires, has: !!secrets[k.id], ref: k })),
     ];
     const box = $('expiry-list'); box.textContent = '';
-    if (!rows.length) { box.appendChild(el('p', 'note', 'まだ何も登録していません。')); return; }
+    const notes = $('retired-notes'); notes.textContent = '';
+    if (!rows.length && !ledger.repos.length) { box.appendChild(el('p', 'note', 'まだ何も登録していません。')); return; }
     const key = r => r.exp === 'none' ? 1e9 : r.exp ? daysLeft(r.exp) : 1e8;
     rows.sort((a, b) => key(a) - key(b));
     const tb = el('table');
     const hr = el('tr'); ['登録したもの', '期限', '残り'].forEach(h => hr.appendChild(el('th', '', h))); tb.appendChild(hr);
     rows.forEach(r => {
       const tr = el('tr');
-      tr.appendChild(el('td', '', r.what));
+      const wd = el('td'); wd.appendChild(el('div', 'what', r.what));
+      if (r.kind === 't') {
+        const t = r.ref, bs = el('div', 'row');
+        const chk = el('button', 'small', '確かめる'); chk.onclick = () => checkToken(t); bs.appendChild(chk);
+        const ia = t.role === 'friend-ro' && inviteAppOf(t.repo);
+        if (ia) { const iv = el('button', 'small', '招待リンク'); iv.onclick = () => openInvite(ia.id); bs.appendChild(iv); }
+        const del = el('button', 'small', '消す');
+        del.onclick = async () => { if (await ask(`このトークン（${t.repo}・${roleLabel(t.role)}）をこの端末の登録から消しますか？\nGitHub のトークン自体は消えません。`, '消す')) { removeToken(t.id); renderStatus(); } };
+        bs.appendChild(del); wd.appendChild(bs);
+      }
+      tr.appendChild(wd);
       // 期限は、あとから日付だけを書く・直せる（#30。GitHub から読み戻せないので、ここのメモ。トークンやキーの値は触らない）
       const ed = el('td'); ed.appendChild(document.createTextNode(r.exp === 'none' ? 'なし' : r.exp || '不明'));
       const eb = el('button', 'small', r.exp ? '直す' : '書く'); eb.style.marginLeft = '6px'; eb.onclick = () => expiryEdit(tr, r.ref); ed.appendChild(eb); tr.appendChild(ed);
       const td = el('td', 'num'); td.appendChild(badge(r.has ? stateOf(r.exp) : { cls: 'bad', text: '値がない' })); tr.appendChild(td);
       tb.appendChild(tr);
     });
+    // リポジトリの登録（期限はない）。消すと、そのリポジトリのトークンの登録も消える
+    ledger.repos.forEach(r => {
+      const tr = el('tr'), wd = el('td');
+      const gone = RETIRED.some(x => x.id === r.app);
+      wd.appendChild(el('div', 'what', `リポジトリ：${r.repo}（${appName(r.app)}${gone ? '・一覧から外したアプリ' : ''}）`));
+      const d = el('button', 'small', '消す');
+      d.onclick = async () => {
+        if (!await ask(`リポジトリ ${r.repo} の登録を消しますか？\nこのリポジトリのトークンの登録も消えます（GitHub のリポジトリとトークン自体は消えません）。`, '消す')) return;
+        ledger.tokens.filter(t => sameRepo(t.repo, r.repo)).forEach(t => removeToken(t.id));
+        ledger.repos = ledger.repos.filter(x => x !== r); save(); renderStatus();
+      };
+      const bs = el('div', 'row'); bs.appendChild(d); wd.appendChild(bs);
+      tr.appendChild(wd); tr.appendChild(el('td', '', '―')); tr.appendChild(el('td'));
+      tb.appendChild(tr);
+    });
     box.appendChild(tb);
     if (rows.length >= 2) { const bb = el('button', 'small', 'まとめて同じ日付を入れる'); bb.id = 'exp-bulk-open'; bb.style.marginTop = '8px'; bb.onclick = () => expiryBulk(box, rows); box.appendChild(bb); }
+    // 一覧から外したアプリ（#20）：登録は消すまでこの端末に残る。要らなければ、リポジトリの［消す］で消せる
+    RETIRED.filter(a => ledger.repos.some(r => r.app === a.id)).forEach(a => {
+      notes.appendChild(el('p', 'note', `${a.name}（一覧から外したアプリ）：このアプリは、一覧から外しました。この端末に残っている登録は、消すまで残ります（ほかの端末へ送るときや書き出しにも入ります）。要らなければ、リポジトリの［消す］で、トークンの登録と一緒に消せます。`));
+    });
   }
   // 選んだもの（初めはトークンを全部）に、同じ期限をまとめて書く（#30 の追加。値は触らない）
   function expiryBulk(box, rows) {
@@ -380,80 +417,59 @@
     } catch (e) { notice('確かめられませんでした（通信できません）。', true); }
   }
 
-  // ---- 登録する ----
+  // ---- キーとトークン：API キーと、連携の代わりに使うトークン（自分用） ----
   APPS.forEach(a => $('su-app').appendChild(new Option(a.name, a.id)));
-  $('su-app').appendChild(new Option('API キーだけ（アプリを選ばない）', ''));
   Object.entries(SERVICES).forEach(([k, s]) => $('su-service').appendChild(new Option(s.name, k)));
+  APPS.filter(a => a.invite).forEach(a => $('iv-app').appendChild(new Option(a.name, a.id)));
+  $('iv-app-box').classList.toggle('hidden', $('iv-app').options.length < 2);   // 招待リンクを作れるアプリが1つなら、選ぶ欄は出さない
   let backUrl = '';
-  function setupFill() {
-    const a = appById($('su-app').value);
-    $('su-github').classList.toggle('hidden', !a);
-    if (!a) renderInvite();
-    $('su-app-note').textContent = a ? `公開ページ：https://kyunkyunpeachdisco-maker.github.io/${a.path}` : '';
-    if (a) {
-      $('su-repo-name').textContent = a.repoName;
-      $('su-new-repo').href = `https://github.com/new?name=${encodeURIComponent(a.repoName)}&visibility=private`;
-      const r = ledger.repos.find(x => x.app === a.id), og = ownerGuess();
-      // 未登録のアプリは、覚えたユーザー名と、案内どおりのリポジトリ名を最初から入れる。使う人は確かめるだけ（#16）
-      $('su-repo').value = r ? r.repo : og ? `${og}/${a.repoName}` : '';
-      $('su-repo-note').textContent = r ? '' : og ? `覚えているユーザー名（${og}）と、このアプリのリポジトリ名を入れてあります。作成画面のとおりに作ったなら、そのまま［リポジトリを登録する］を押してください。違うリポジトリを使うときは、名前を直してください。` : '1つ目の登録では、ユーザー名も入れてください。次のアプリからは、ユーザー名を覚えておいて最初から入れます。';
-      const cur = $('su-role').value;
-      $('su-role').textContent = '';
-      Object.keys(a.roles).forEach(ro => $('su-role').appendChild(new Option(ROLES[ro].label, ro)));
-      if (a.roles[cur]) $('su-role').value = cur;
-      roleFill();
-    }
-    // API キー：選んだアプリが使うものだけを出す。キーごとに、必須か任意かと使い道を出す。使わないアプリでは、要らないと出す（#18）
-    const svc = $('su-service'), cur = svc.value, list = a ? a.services : Object.keys(SERVICES);
-    svc.textContent = '';
-    list.forEach(k => svc.appendChild(new Option(SERVICES[k].name + (a && a.keyUse && a.keyUse[k] ? `（${a.keyUse[k].need}）` : ''), k)));
-    if (list.includes(cur)) svc.value = cur;
-    const use = $('su-key-use'); use.textContent = '';
-    if (a) {
-      if (!a.services.length) use.appendChild(el('p', '', 'このアプリは、API キーを使いません。'));
-      else {
-        use.appendChild(el('p', '', 'このアプリで使うキー：'));
-        const ul = el('ul', 'items');
-        a.services.forEach(k => { const u = (a.keyUse || {})[k] || {}; const li = el('li'); li.appendChild(el('span', 'what', `${SERVICES[k].name}：${u.need || ''}。${u.what || ''}`)); ul.appendChild(li); });
-        use.appendChild(ul);
-        if (a.keyNone) use.appendChild(el('p', 'note', a.keyNone));
-      }
-    }
-    $('su-key-form').classList.toggle('hidden', !!a && !a.services.length);
-    keyFill();
-    renderLink();
-  }
-  function roleFill() {
-    const a = appById($('su-app').value); if (!a) return;
-    const ro = $('su-role').value, name = a.roles[ro];
-    $('su-pat-name').textContent = name;
+  // 発行画面のリンクに、名前・説明・期限（90日）・権限を入れて開く。リポジトリが分かれば、持ち主も入れる。リポジトリの選択だけは、GitHub に入れる仕組みがない（#19）
+  // 自分用（キーとトークン）と友達用（渡す・移す）の欄で共通に使う。ids：{ name, link, perm, access }
+  function patFill(a, ro, repo, ids) {
+    const name = a.roles[ro];
+    $(ids.name).textContent = name;
     const names = (a.perms && a.perms[ro]) || ['Contents'];
-    // 発行画面のリンクに、名前・説明・期限（90日）・権限を入れて開く。リポジトリが入っていれば、持ち主も入れる。リポジトリの選択だけは、GitHub に入れる仕組みがない（#19）
-    const lv = ro === 'friend-ro' ? 'read' : 'write', owner = (repoSlug($('su-repo').value) || '').split('/')[0];
+    const lv = ro === 'friend-ro' ? 'read' : 'write', owner = (repo || '').split('/')[0];
     const q = new URLSearchParams({ name, description: `${a.name}（キー・ターミナルから）`, expires_in: '90' });
     if (owner) q.set('target_name', owner);
     names.forEach(n => q.set(n.toLowerCase(), lv));
-    $('su-new-pat').href = `https://github.com/settings/personal-access-tokens/new?${q}`;
-    const box = $('su-perm'); box.textContent = '';
+    $(ids.link).href = `https://github.com/settings/personal-access-tokens/new?${q}`;
+    const box = $(ids.perm); box.textContent = '';
     names.forEach((n, i) => { if (i) box.appendChild(document.createTextNode(' と ')); box.appendChild(el('code', '', n)); });
     box.appendChild(document.createTextNode(names.length > 1 ? ' を、どちらも ' : ' を '));
     box.appendChild(el('code', '', ROLES[ro].perm));
     box.appendChild(document.createTextNode(' にする'));
-    renderInvite();
-    // 手順2：選ぶリポジトリの名前を、欄に入っている名前（無ければ案内どおりの名前）で差しこむ（#28）
-    const acc = $('su-access'), rname = (repoSlug($('su-repo').value) || '').split('/')[1] || a.repoName;
+    // 手順2：選ぶリポジトリの名前を、分かっている名前（無ければ案内どおりの名前）で差しこむ（#28）
+    const acc = $(ids.access), rname = (repo || '').split('/')[1] || a.repoName;
     acc.textContent = '「'; acc.appendChild(el('b', '', rname)); acc.appendChild(document.createTextNode('」を選んでください'));
-    if (a.alsoRepo) { acc.appendChild(document.createTextNode(`（${a.alsoRepo.when}「`)); acc.appendChild(el('b', '', a.alsoRepo.name)); acc.appendChild(document.createTextNode('」も選びます）')); }
+    if (a.alsoRepo && ro === 'owner-rw') { acc.appendChild(document.createTextNode(`（${a.alsoRepo.when}「`)); acc.appendChild(el('b', '', a.alsoRepo.name)); acc.appendChild(document.createTextNode('」も選びます）')); }
+  }
+  function setupFill() {
+    const a = appById($('su-app').value); if (!a) return;
+    $('su-app-note').textContent = `公開ページ：https://kyunkyunpeachdisco-maker.github.io/${a.path}`;
+    $('su-repo-name').textContent = a.repoName;
+    $('su-new-repo').href = newRepoUrl(a);
+    const r = ledger.repos.find(x => x.app === a.id), og = ownerGuess();
+    // 未登録のアプリは、覚えたユーザー名と、案内どおりのリポジトリ名を最初から入れる。使う人は確かめるだけ（#16）
+    $('su-repo').value = r ? r.repo : og ? `${og}/${a.repoName}` : '';
+    $('su-repo-note').textContent = r ? '' : og ? `覚えているユーザー名（${og}）と、このアプリのリポジトリ名を入れてあります。作成画面のとおりに作ったなら、そのまま［リポジトリを登録する］を押してください。違うリポジトリを使うときは、名前を直してください。` : '1つ目の登録では、ユーザー名も入れてください。次のアプリからは、ユーザー名を覚えておいて最初から入れます。';
+    roleFill();
+  }
+  function roleFill() {
+    const a = appById($('su-app').value); if (!a) return;
+    patFill(a, 'owner-rw', repoSlug($('su-repo').value), { name: 'su-pat-name', link: 'su-new-pat', perm: 'su-perm', access: 'su-access' });
     if (!$('su-token-exp').value) $('su-token-exp').value = addDays(90);
   }
+  // API キー：サービスを選ぶと、取得先と、このキーを使うアプリ（必須か任意か）を出す（#18）
   function keyFill() {
-    const s = SERVICES[$('su-service').value]; if (!s) return; // キーを使わないアプリでは、サービスを並べない（#18）
+    const k = $('su-service').value, s = SERVICES[k]; if (!s) return;
     $('su-key-url').href = s.url; $('su-key-url').textContent = s.url;
     $('su-key-note').textContent = s.note;
     $('su-key').placeholder = s.ph;
+    const users = APPS.filter(a => a.services.includes(k)).map(a => { const need = ((a.keyUse || {})[k] || {}).need; return need ? `${a.name}（${need}）` : a.name; });
+    $('su-key-use').textContent = users.length ? `このキーを使うアプリ：${users.join('、')}。` : 'このキーを使うアプリは、今はありません。';
   }
-  $('su-app').onchange = () => { tokOpen = false; setupFill(); };
-  $('su-role').onchange = roleFill;
+  $('su-app').onchange = setupFill;
   $('su-repo').addEventListener('input', roleFill); // リポジトリの持ち主を、発行画面のリンクに入れ直す（#19）
   $('su-service').onchange = keyFill;
   $('su-token-noexp').onchange = () => { $('su-token-exp').disabled = $('su-token-noexp').checked; };
@@ -463,23 +479,29 @@
     ledger.repos = ledger.repos.filter(x => !(x.app === a.id && !sameRepo(x.repo, r) && !ledger.tokens.some(t => sameRepo(t.repo, x.repo))));
     putRepo(r, a.id); save(); lsSet(OWNER, r.split('/')[0]); // ユーザー名を覚える（#16）
     $('su-repo').value = r; $('su-repo-note').textContent = '';
+    renderStatus();
     notice(`リポジトリ ${r} を登録しました。続けてトークンを登録してください。`);
   };
-  $('su-save-token').onclick = async () => {
-    const a = appById($('su-app').value), r = repoSlug($('su-repo').value), v = cleanSecret($('su-token').value);
-    if (!r) { notice('先に「1. データを置くリポジトリ」を入れてください。', true); return; }
-    if (!v) { notice('トークンの形が違います。発行画面に出た github_pat_… をそのまま貼ってください。', true); return; }
-    const noexp = $('su-token-noexp').checked, exp = noexp ? 'none' : $('su-token-exp').value;
-    if (!noexp && !exp) { notice('期限の日付を入れてください。分からなければ、だいたいの日付でかまいません（期限なしで発行したときだけ、「期限なしで発行した」に印を付けます）。', true); return; }
-    const ro = $('su-role').value;
+  // トークンの登録（自分用と友達用で共通）。登録できたら true
+  async function saveToken(a, r, ro, f) {
+    const v = cleanSecret($(f.value).value);
+    if (!v) { notice('トークンの形が違います。発行画面に出た github_pat_… をそのまま貼ってください。', true); return false; }
+    const noexp = $(f.noexp).checked, exp = noexp ? 'none' : $(f.exp).value;
+    if (!noexp && !exp) { notice('期限の日付を入れてください。分からなければ、だいたいの日付でかまいません（期限なしで発行したときだけ、「期限なしで発行した」に印を付けます）。', true); return false; }
     if (ledger.tokens.some(t => sameRepo(t.repo, r) && t.role === ro && secrets[t.id]) &&
-        !await ask(`${r} の「${ROLES[ro].label}」のトークンは、もう登録してあります。新しいトークンで置き換えますか？`, '置き換える')) return;
+        !await ask(`${r} の「${ROLES[ro].label}」のトークンは、もう登録してあります。新しいトークンで置き換えますか？`, '置き換える')) return false;
     putRepo(r, a.id);
     putToken({ repo: r, role: ro, expires: exp }, v);
     save();
-    $('su-token').value = '';
-    notice(`トークンを登録しました（${r}・${ROLES[ro].label}）。「状況」の［確かめる］で使えるか確かめられます。`);
-    renderInvite();
+    $(f.value).value = '';
+    renderStatus();
+    return true;
+  }
+  $('su-save-token').onclick = async () => {
+    const a = appById($('su-app').value), r = repoSlug($('su-repo').value);
+    if (!r) { notice('先に「1. データを置くリポジトリ」を入れてください。', true); return; }
+    if (!await saveToken(a, r, 'owner-rw', { value: 'su-token-value', exp: 'su-token-exp', noexp: 'su-token-noexp' })) return;
+    notice(`トークンを登録しました（${r}）。下の「登録してあるもの」の［確かめる］で、使えるか確かめられます。`);
     showBack();
   };
   $('su-save-key').onclick = async () => {
@@ -490,10 +512,14 @@
     save();
     $('su-key').value = '';
     notice(`${SERVICES[s].name} のキーを登録しました。`);
-    renderSecret();
+    renderStatus();
     showBack();
   };
-  function showBack() { $('su-back').classList.toggle('hidden', !backUrl); }
+  // アプリから来たときの［アプリに戻る］（「アプリ」「キーとトークン」「渡す・移す」の各タブに置く）
+  function showBack() {
+    document.querySelectorAll('.back-link').forEach(x => { if (backUrl) x.href = backUrl; });
+    document.querySelectorAll('.back-row').forEach(x => x.classList.toggle('hidden', !backUrl));
+  }
   // 戻り先は、同じ github.io（と手元の確かめ用の localhost）のページだけ
   function safeBack(u) {
     try {
@@ -502,39 +528,66 @@
     } catch (e) { /* 使わない */ }
     return '';
   }
+  // アプリから来たアドレス（#setup?app&role&service&back&secret）を、目的のタブの欄へ振り分ける
+  //   role が友達用 → 「渡す・移す」の招待リンク／secret → Secret の欄／service → API キーの欄／app だけ → 「アプリ」のそのアプリの欄
   function openSetup({ app, role, service, back, secret } = {}) {
-    tokOpen = false;
-    if (app !== undefined && [...$('su-app').options].some(o => o.value === app)) $('su-app').value = app;
-    setupFill();
-    if (role && [...$('su-role').options].some(o => o.value === role)) { $('su-role').value = role; roleFill(); if (role === 'friend-ro') { tokOpen = true; renderLink(); } }
-    if (service && SERVICES[service]) { $('su-service').value = service; keyFill(); }
     backUrl = back ? safeBack(back) : '';
-    if (backUrl) $('su-back-link').href = backUrl;
     showBack();
-    show('setup');
-    if (secret) { scPrefill(service, secret); $('su-secret').scrollIntoView(); }
-    else if (service && !app) $('su-keys').scrollIntoView();
+    const a = app && appById(app);
+    if (a) { $('su-app').value = a.id; setupFill(); }
+    if ((role === 'friend-ro' || role === 'friend-rw') && a && a.invite) { openInvite(a.id); return; }
+    if (secret) {
+      if (service && SERVICES[service]) { $('su-service').value = service; keyFill(); }
+      show('keys'); renderSecret(); scPrefill(service, secret); $('su-secret').scrollIntoView({ block: 'start' }); return;
+    }
+    if (service && SERVICES[service]) { openKey(service); return; }
+    show('apps');
+    if (a) $('app-' + a.id).scrollIntoView({ block: 'start' });
   }
 
-  // ---- 友達への招待リンク（読むだけ） ----
-  // リンクの文字は画面に出さない（コピー・送る・QR だけ）。作ったリンクは、画面を離れたら捨てる
+  // ---- 渡す・移す：友達への招待リンク（読むだけ） ----
+  // 友達に渡すトークン（読むだけ）を登録して、そのトークンを入れたリンクを作る。リンクの文字は画面に出さない（コピー・送る・QR だけ）。作ったリンクは、画面を離れたら捨てる
   let ivUrl = '';
+  const ivApp = () => appById($('iv-app').value);
+  const ivRepo = a => { const r = a && ledger.repos.find(x => x.app === a.id); return r ? r.repo : ''; };
+  function openInvite(id) {
+    if (id && [...$('iv-app').options].some(o => o.value === id)) $('iv-app').value = id;
+    show('share'); $('su-invite').scrollIntoView({ block: 'start' });
+  }
   function inviteToken(repo) { return ledger.tokens.find(t => sameRepo(t.repo, repo) && t.role === 'friend-ro' && secrets[t.id]); }
   function renderInvite() {
-    const a = appById($('su-app').value), on = !!(a && a.invite && $('su-role').value === 'friend-ro');
-    $('su-invite').classList.toggle('hidden', !on);
+    const a = ivApp();
+    $('su-invite').classList.toggle('hidden', !a);
     ivUrl = ''; $('iv-out').classList.add('hidden'); $('iv-qr').classList.add('hidden'); $('iv-qr').textContent = '';
     $('iv-show').setAttribute('aria-expanded', 'false'); $('iv-show').textContent = 'QR を表示する';
-    if (!on) return;
-    const r = repoSlug($('su-repo').value), has = !!(r && inviteToken(r));
-    $('iv-what').textContent = `「${a.name}」の${a.invite.what}を、読むだけで友達に渡すリンクを作ります。リンクには、登録した「友達に渡す（読むだけ）」のトークンが入ります。友達は、GitHub のアカウントがなくても使えます。`;
+    if (!a) return;
+    const r = ivRepo(a), t = r && inviteToken(r);
+    $('iv-what').textContent = `${a.name}の${a.invite.what}を、読むだけで友達に渡すリンクを作ります。友達は、GitHub のアカウントがなくても使えます。`;
+    $('iv-norepo').textContent = `先に、「アプリ」タブで${a.name}の保存先を連携に加えてください。`;
+    $('iv-norepo').classList.toggle('hidden', !!r);
+    $('iv-steps').classList.toggle('hidden', !r);
+    if (!r) return;
+    patFill(a, 'friend-ro', r, { name: 'iv-pat-name', link: 'iv-new-pat', perm: 'iv-perm', access: 'iv-access' });
+    if (!$('iv-token-exp').value) $('iv-token-exp').value = addDays(90);
+    const ts = $('iv-token-state'); ts.textContent = ''; if (t) ts.appendChild(badge(stateOf(t.expires)));
     $('iv-name-label').textContent = a.invite.nameLabel;
-    if (!$('iv-name').value) $('iv-name').value = (r && r.split('/')[0]) || ownerGuess() || '';
-    $('iv-need').classList.toggle('hidden', has);
-    $('iv-form').classList.toggle('hidden', !has);
+    if (!$('iv-name').value) $('iv-name').value = r.split('/')[0] || ownerGuess() || '';
+    $('iv-need').classList.toggle('hidden', !!t);
+    $('iv-form').classList.toggle('hidden', !t);
     $('iv-warn').textContent = a.invite.warn;
+    $('iv-collab').textContent = a.invite.collab || '';
+    $('iv-collab').classList.toggle('hidden', !a.invite.collab);
     $('iv-share').classList.toggle('hidden', !navigator.share);
   }
+  $('iv-app').onchange = renderInvite;
+  $('iv-token-noexp').onchange = () => { $('iv-token-exp').disabled = $('iv-token-noexp').checked; };
+  $('iv-save-token').onclick = async () => {
+    const a = ivApp(), r = ivRepo(a);
+    if (!a || !r) { renderInvite(); return; }
+    if (!await saveToken(a, r, 'friend-ro', { value: 'iv-token', exp: 'iv-token-exp', noexp: 'iv-token-noexp' })) return;
+    renderInvite();
+    notice(`トークンを登録しました（${r}・${ROLES['friend-ro'].label}）。続けて「2. リンクを作る」でリンクを作れます。`);
+  };
   // アプリの受け口と同じ作り：JSON → deflate-raw（使えなければそのまま）→ base64url。先頭の z / j で見分ける
   const b64url = bytes => { let bin = ''; bytes.forEach(b => { bin += String.fromCharCode(b); }); return btoa(bin).replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, ''); };
   async function inviteCode(obj) {
@@ -543,7 +596,7 @@
     return 'j' + b64url(bytes);
   }
   $('iv-make').onclick = async () => {
-    const a = appById($('su-app').value), r = repoSlug($('su-repo').value), t = r && inviteToken(r);
+    const a = ivApp(), r = ivRepo(a), t = r && inviteToken(r);
     if (!a || !a.invite || !t) { renderInvite(); return; }
     const v = secrets[t.id], name = $('iv-name').value.trim().slice(0, 30) || r.split('/')[0];
     const own = ledger.tokens.find(x => sameRepo(x.repo, r) && x.role !== 'friend-ro' && secrets[x.id] === v);
@@ -565,7 +618,7 @@
   $('iv-name').addEventListener('input', () => { if (ivUrl) renderInvite(); });
   $('iv-copy').onclick = () => copy(ivUrl);
   $('iv-share').onclick = async () => {
-    const a = appById($('su-app').value); if (!ivUrl || !a) return;
+    const a = ivApp(); if (!ivUrl || !a) return;
     try { await navigator.share({ title: a.name, text: `「${$('iv-name').value.trim() || a.name}」の${a.invite.what}への招待`, url: ivUrl }); }
     catch (e) { if (e.name !== 'AbortError') copy(ivUrl); }
   };
@@ -630,8 +683,6 @@
       return false;
     }
   }
-  let tokOpen = false;   // 連携で足りるアプリでも、トークンの欄（1・2）を開いたか
-  let lkFrom = false;   // 「登録する」タブから連携を始めたか（連携できたら、そのアプリの欄へ戻す）
   let lkRun = 0;   // 進んでいる連携の番号。やめる・やり直すときに、古い待ちを止める
   function lkWait(on) { $('lk-wait').classList.toggle('hidden', !on); renderLink(); }
   async function startLink() {
@@ -642,7 +693,7 @@
     $('lk-start').disabled = false;
     if (run !== lkRun) return;
     const j = res ? res.j : {};
-    if (res && res.status === 503 && j.error === 'not_configured') { notice('連携の準備が、まだできていません。今は、「登録する」タブの「2. トークン」で登録してください。', true); return; }
+    if (res && res.status === 503 && j.error === 'not_configured') { notice('連携の準備が、まだできていません。今は、「キーとトークン」タブの「トークン（連携の代わりに使うとき）」で登録してください。', true); return; }
     const user = String(j.user_code || ''), dev = String(j.device_code || '');
     if (!res || res.status !== 200 || !/^[A-Z0-9-]{4,20}$/.test(user) || !/^[A-Za-z0-9_-]{1,200}$/.test(dev)) { notice('GitHub との連携を始められませんでした。通信を確かめて、もう一度押してください。', true); return; }
     const uri = ghUrlOk(j.verification_uri) || 'https://github.com/login/device';
@@ -684,8 +735,7 @@
     $('lk-wait').classList.add('hidden');
     await refreshLinkRepos();
     notice(`GitHub の ${login} と連携しました。`);
-    renderLink(); renderStatus();
-    if (lkFrom) { lkFrom = false; show('setup'); renderLink(); $('su-link').scrollIntoView({ block: 'start' }); }   // 「登録する」から来たときは、そのアプリの保存先の欄へ戻す
+    renderLink();
   }
   function dropLink() { delete ledger.link; delete ledger.linkRepos; delete secrets.link; save(); }
   // 保存先を選ぶ画面（GitHub）から戻ったとき、どのアプリの登録の途中だったかを覚えておく（同じタブで開くので sessionStorage が残る）
@@ -693,57 +743,17 @@
     try { sessionStorage.setItem(LINK_RETURN, JSON.stringify({ app, back: backUrl })); } catch (e) { /* 戻ったあと、アプリを選び直せばよい */ }
   }
   function renderLink() {
-    renderSecret();
     const on = linkOn(), waiting = !$('lk-wait').classList.contains('hidden');
     $('lk-off').classList.toggle('hidden', on || waiting);
     $('lk-on').classList.toggle('hidden', !on);
-    const box = $('lk-app'); box.textContent = '';
-    const cur = appById($('su-app').value), mineL = on && cur && linkRepoOf(cur);
-    // 連携で保存先に書き込めるアプリは、トークンの欄（1・2）を畳む。連携を使わないとき・友達用のトークンを作るときだけ開く
-    const fold = !!(mineL && mineL.push) && !tokOpen && $('su-role').value !== 'friend-ro';
-    $('su-github').classList.toggle('hidden', fold);
-    $('su-link-note').classList.toggle('hidden', fold);
-    if (!on) {
-      // 連携は端末に1つで、全部のアプリで使う。始めるのは「状況」タブ
-      box.appendChild(el('p', '', 'GitHub とは、まだ連携していません。連携は「状況」タブで、全部のアプリに共通で1回だけします。'));
-      const go = el('button', 'small', '「状況」タブで連携する');
-      go.onclick = () => { lkFrom = true; show('status'); $('link-status').scrollIntoView({ block: 'start' }); };
-      box.appendChild(go);
-      return;
-    }
-    const a = appById($('su-app').value); if (!a) return;
-    const l = linkRepoOf(a);
-    if (l) {
-      box.appendChild(el('p', '', `${a.name} の保存先（${l.repo}）を、連携で${l.push ? '読み書き' : '読むだけ'}できます。トークンを登録する必要はありません。`));
-      if (fold) {
-        box.appendChild(el('p', 'note', a.invite ? '友達に渡すトークンや招待リンクを作るときは、下のボタンでトークンの欄を開いてください。' : '連携を使わずにトークンで登録するときは、下のボタンでトークンの欄を開いてください。'));
-        const op = el('button', 'small', 'トークンの欄を開く');
-        op.onclick = () => { tokOpen = true; renderLink(); $('su-github').scrollIntoView({ block: 'start' }); };
-        box.appendChild(op);
-      }
-      return;
-    }
-    box.appendChild(el('p', '', `${a.name} の保存先は、まだ連携で使えません。次の順に進めてください。`));
-    const ol = el('ol');
-    const li1 = el('li'), a1 = el('a', '', '保存先のリポジトリの作成画面');
-    a1.href = newRepoUrl(a); a1.target = '_blank'; a1.rel = 'noopener';
-    li1.append(a1, document.createTextNode(`を開き、「Create repository」を押します。名前（${a.repoName}）と「Private」は入力済みです。すでに作ってあれば、この手順は飛ばしてください。`));
-    const li2 = el('li'), a2 = el('a', '', 'キー・ターミナルに保存先を選ばせる画面');
-    a2.href = `https://github.com/apps/${GH_APP_SLUG}/installations/new`;
-    a2.addEventListener('click', () => rememberReturn(a.id));
-    li2.append(a2, document.createTextNode(`を開きます。「Only select repositories」を選び、${a.repoName} を選んで保存すると、この画面に戻ります。`));
-    ol.append(li1, li2); box.appendChild(ol);
-    const re = el('button', 'small', '選んだリポジトリを読み直す');
-    re.onclick = async () => { re.disabled = true; const ok = await refreshLinkRepos(); re.disabled = false; renderLink(); renderStatus(); if (ok && linkRepoOf(a)) { notice(`${a.name} の保存先を、連携で使えるようになりました。`); showBack(); } };
-    box.appendChild(re);
-    box.appendChild(el('p', 'note', 'この画面に戻ってこなかったときは、［選んだリポジトリを読み直す］を押してください。'));
+    renderStatus();
   }
   $('lk-start').onclick = startLink;
-  $('lk-cancel').onclick = () => { lkRun++; lkFrom = false; lkWait(false); };
+  $('lk-cancel').onclick = () => { lkRun++; lkWait(false); };
   $('lk-copy').onclick = () => copy($('lk-code').textContent);
   $('lk-drop').onclick = async () => {
     if (!await ask('この端末の GitHub 連携をやめますか？\nGitHub 側の許可は残ります。完全にやめるときは、GitHub の設定の「Applications」で外してください。', '連携をやめる', 'このままにする')) return;
-    lkRun++; dropLink(); renderLink(); renderStatus(); notice('この端末の GitHub 連携をやめました。');
+    lkRun++; dropLink(); renderLink(); notice('この端末の GitHub 連携をやめました。');
   };
   // ---- Actions の Secret に登録する ----
   // 連携トークンでリポジトリの公開鍵を読み、キーをこの端末で暗号にしてから送る（GitHub の決まり：libsodium の sealed box）。
@@ -761,9 +771,9 @@
   function renderSecret() {
     const keys = [...new Set(ledger.keys.filter(k => secrets[k.id] && SERVICES[k.service]).map(k => k.service))];
     const repos = linkRepos().filter(l => l.push);
-    const need = !linkOn() ? '先に、「状況」タブの「GitHub 連携」で連携してください。Secret は、連携で書き込めるリポジトリに登録します。'
+    const need = !linkOn() ? '先に、「アプリ」タブの「GitHub 連携」で連携してください。Secret は、連携で書き込めるリポジトリに登録します。'
       : !keys.length ? '先に、上の「API キー」でキーを登録してください。'
-      : !repos.length ? '連携で書き込めるリポジトリがありません。上の「保存先（GitHub 連携）」で、保存先のリポジトリを選んでください。' : '';
+      : !repos.length ? '連携で書き込めるリポジトリがありません。「アプリ」タブで、アプリの保存先を連携に加えてください。' : '';
     $('sc-need').textContent = need;
     $('sc-need').classList.toggle('hidden', !need);
     $('sc-form').classList.toggle('hidden', !!need);
@@ -828,9 +838,9 @@
     let r = {};
     try { r = JSON.parse(sessionStorage.getItem(LINK_RETURN) || '{}') || {}; sessionStorage.removeItem(LINK_RETURN); } catch (e) { r = {}; }
     openSetup({ app: typeof r.app === 'string' ? r.app : undefined, back: typeof r.back === 'string' ? r.back : '' });
-    if (!linkOn()) { notice('先に、「状況」タブの［GitHub と連携する］で連携してください。'); return true; }
+    if (!linkOn()) { notice('先に、「アプリ」タブの［GitHub と連携する］で連携してください。'); return true; }
     refreshLinkRepos().then(ok => {
-      renderLink(); renderStatus();
+      renderLink();
       const a = appById($('su-app').value);
       if (ok && a && linkRepoOf(a)) { notice(`${a.name} の保存先を、連携で使えるようになりました。`); showBack(); }
     });
@@ -941,7 +951,7 @@
   $('dev-name').value = device();
   $('dev-name').onchange = () => { lsSet(DEVICE, $('dev-name').value.trim().slice(0, 40)); };
 
-  // ---- AI に貼る文（知らせる文は状況タブ、依頼文は登録の「1. リポジトリ」の中。#32） ----
+  // ---- AI に貼る文（知らせる文は「キーとトークン」タブ、依頼文はトークンの「1. データを置くリポジトリ」の中。#32） ----
   function statusObj() {
     return {
       terminal: location.origin + location.pathname, updated: new Date().toISOString(), device: device() || null,
@@ -1043,7 +1053,7 @@
       '- トークン（Personal Access Token）の発行。GitHub にそのための仕組みがないので、ユーザーが行う',
       '- トークンや API キーの値を会話で尋ねること',
       '',
-      '作り終えたら、ユーザーに、キー・ターミナルの「登録する」で、リポジトリを入れてトークンを発行・登録するよう伝える（アプリごとの入口）',
+      '作り終えたら、ユーザーに、キー・ターミナルの「アプリ」タブで、アプリの保存先を連携に加えるよう伝える（トークンで使うときは「キーとトークン」タブで登録する。アプリごとの入口は次のとおり）',
       ...list.map(a => `- ${a.name}：https://kyunkyunpeachdisco-maker.github.io/key-terminal/#setup?app=${a.id}（リポジトリ ${owner}/${a.repoName}）`),
     ].join('\n');
   };
@@ -1195,7 +1205,7 @@
   $('sd-close').onclick = () => {
     sendTo = null; try { sessionStorage.removeItem(SEND_SS); } catch (e) { /* なくてよい */ }
     $('sd-card').classList.add('hidden'); $('sd-paste-box').classList.remove('hidden');
-    show('status');
+    show('apps');
   };
   // 送り先のアドレス（値は入っていない）をコピーして、いつものブラウザのターミナルに貼れるようにする
   $('sd-copy').onclick = () => { if (sendTo) copy(location.origin + location.pathname + '#' + sendTo.hash); };
@@ -1262,14 +1272,14 @@
     if (h.startsWith('#receive')) {
       const p = new URLSearchParams(h.split('?')[1] || '');
       history.replaceState(null, '', location.pathname + location.search);
-      show('transfer');
+      show('share');
       startReceive(p.get('back') || '', readWant(p));
       return;
     }
     if (h.startsWith('#recv=')) {   // 合言葉の受け渡しは外した（#37）。前に作った QR で開かれたら、読み込みの欄で取り出せるようにする
       $('im-text').value = location.origin + location.pathname + h;
       history.replaceState(null, '', location.pathname + location.search);   // 暗号文を履歴に残さない
-      show('transfer');
+      show('share');
       notice('暗号文を受け取りました。送った人から聞いた合言葉を入れて［読み込む］を押してください。');
       $('im-pass').focus();
       return;
@@ -1281,7 +1291,7 @@
       return;
     }
     const v = h.slice(1);
-    if (VIEWS.includes(v)) show(v);
+    if (VIEWS.includes(v) || OLD_VIEWS[v]) show(OLD_VIEWS[v] || v);
   }
   window.addEventListener('hashchange', route);
 

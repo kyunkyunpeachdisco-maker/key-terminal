@@ -4,6 +4,13 @@
  * キー・ターミナル（https://kyunkyunpeachdisco-maker.github.io/key-terminal/）は、同じ github.io の
  * localStorage に登録簿を置く。同じ github.io のアプリは、この部品でそれを読む
  *
+ * 考え方（2026-12-13 に組み直した形）
+ *   - 入口は GitHub 連携。ユーザーはターミナルの「アプリ」タブで GitHub と1回連携し、アプリの保存先のリポジトリを連携に加える。
+ *     これで、そのアプリの自分用（'owner-rw'）のトークンが手に入る
+ *   - トークン（Personal Access Token）は、連携を使わないときの代わりと、友達に渡すとき（招待リンク）に使う。
+ *     自分用のトークンは「キーとトークン」タブ、友達に渡すトークンは「渡す・移す」タブで登録する
+ *   - API キーは、サービスごとに「キーとトークン」タブで登録する
+ *
  * 使い方
  *   keygate.getToken('owner/repo', 'owner-rw')  // そのリポジトリのトークン。無ければ null
  *   keygate.getApiKey('gemini')                 // サービスの API キー。無ければ null
@@ -12,17 +19,20 @@
  *   keygate.getKeyInfo('gemini')                // 値は返さず { service, expires }。無ければ null
  *   keygate.getLinkInfo()                       // GitHub 連携の様子 { login }。連携していなければ null
  *   keygate.setupUrl({ app: 'honkowa-soup', role: 'owner-rw', back: location.href })
- *                                               // ターミナルの設定画面のアドレス。未登録のときに画面に出す
+ *                                               // ターミナルで設定する画面のアドレス。未登録のときに画面に出す
+ *                                               // 開く先：app だけ → 「アプリ」タブのそのアプリの欄／service → 「キーとトークン」の API キー／
+ *                                               //   role: 'friend-ro' → 「渡す・移す」の招待リンク
  *   keygate.receiveUrl({ back: location.href }) // ほかの端末から送ってもらう入口（AI のブラウザで開いたときなど）
  *   keygate.receiveUrl({ back, apps: ['honkowa-soup'], keys: ['gemini'] })
  *                                               // 頼む対象も付ける。送る側で「頼まれたものだけ」を選べる（back がアプリのページなら、apps を省いてもそのアプリの分になる）
- * GitHub 連携：ターミナルで GitHub と連携し、そのリポジトリを選んであれば、getToken は登録したトークンが無いときに連携トークンを返す
+ * GitHub 連携：ターミナルで GitHub と連携し、そのリポジトリを連携に加えてあれば、getToken は、登録したトークンが無いときに連携トークンを返す
  *   （自分用 'owner-rw' のときだけ、書き込める連携なら返す。友達に渡す用途 'friend-ro'・'friend-rw' には返さない：
  *   連携トークンは連携した人の選んだリポジトリ全部に届くので、招待リンクなどで人に渡してはいけない）。getTokenInfo は { repo, role, expires: 'none', via: 'link' } になる
  *   連携トークンが 401 になったら、アプリは「キー・ターミナルで連携を確かめてください」と出し、setupUrl へのボタンを出す
  * アプリの決まり：トークン・キーは**ターミナルの値を優先**し、無いときだけアプリが前から保存している値を使う。
  *   アプリには入力欄と発行の手順を置かず、状況（登録済み・期限）とターミナルへのボタンだけを出す
- * 役割（role）：'owner-rw'（自分用・読み書き）／'friend-ro'（友達に渡す・読むだけ）／'friend-rw'（友達に渡す・読み書き）
+ * 役割（role）：'owner-rw'（自分用・読み書き）／'friend-ro'（友達に渡す・読むだけ）／'friend-rw'（友達に渡す・読み書き。
+ *   ターミナルでは新しく作らない。前に登録した分だけが残っている。書き込める友達は、GitHub の共同編集者に招待する）
  * サービス（service）：'gemini' 'groq' 'anthropic' 'openai' 'openrouter' 'youtube' 'gtts'
  *
  * 気をつけること

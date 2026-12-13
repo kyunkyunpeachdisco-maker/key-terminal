@@ -184,6 +184,26 @@
       <button id="su-save-key" class="primary">キーを登録する</button>
       </div>
     </div>
+
+    <!-- Actions の Secret に登録する。キーは、この端末でリポジトリの公開鍵を使って暗号にしてから GitHub に送る。値は画面に出さない -->
+    <div id="su-secret" class="card">
+      <h2>Actions の Secret に登録する</h2>
+      <p>登録したキーを、リポジトリの Secret として GitHub に登録します。そのリポジトリの GitHub Actions が、この Secret の名前でキーを読めるようになります。キーは、この端末で暗号にしてから送ります。</p>
+      <p id="sc-need" class="note"></p>
+      <div id="sc-form">
+        <label>送るキー
+          <select id="sc-key"></select>
+        </label>
+        <label>登録先のリポジトリ
+          <select id="sc-repo"></select>
+        </label>
+        <label>Secret の名前
+          <input id="sc-name" type="text" autocomplete="off" spellcheck="false" maxlength="100">
+        </label>
+        <p class="note">Actions の設定では、この名前でキーを読みます。英大文字・数字・「_」で書きます。</p>
+        <button id="sc-save" class="primary">Secret として登録する</button>
+      </div>
+    </div>
     <p id="su-back" class="hidden"><a id="su-back-link">アプリに戻る</a></p>
   </section>
 

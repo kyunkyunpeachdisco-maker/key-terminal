@@ -6,8 +6,8 @@
  */
 (function () {
   'use strict';
-  const APP_VERSION = 'master-0a0166e';
-  const { age, qrcode } = window.KTVendor;
+  const APP_VERSION = 'master-ea3554e';
+  const { age, qrcode, sealBox } = window.KTVendor;
   const $ = id => document.getElementById(id);
   const el = (tag, cls, text) => { const e = document.createElement(tag); if (cls) e.className = cls; if (text != null) e.textContent = text; return e; };
 
@@ -491,6 +491,7 @@
     save();
     $('su-key').value = '';
     notice(`${SERVICES[s].name} のキーを登録しました。`);
+    renderSecret();
     showBack();
   };
   function showBack() { $('su-back').classList.toggle('hidden', !backUrl); }
@@ -502,7 +503,7 @@
     } catch (e) { /* 使わない */ }
     return '';
   }
-  function openSetup({ app, role, service, back } = {}) {
+  function openSetup({ app, role, service, back, secret } = {}) {
     if (app !== undefined && [...$('su-app').options].some(o => o.value === app)) $('su-app').value = app;
     setupFill();
     if (role && [...$('su-role').options].some(o => o.value === role)) { $('su-role').value = role; roleFill(); }
@@ -511,7 +512,8 @@
     if (backUrl) $('su-back-link').href = backUrl;
     showBack();
     show('setup');
-    if (service && !app) $('su-keys').scrollIntoView();
+    if (secret) { scPrefill(service, secret); $('su-secret').scrollIntoView(); }
+    else if (service && !app) $('su-keys').scrollIntoView();
   }
 
   // ---- 友達への招待リンク（読むだけ） ----
@@ -687,6 +689,7 @@
     try { sessionStorage.setItem(LINK_RETURN, JSON.stringify({ app, back: backUrl })); } catch (e) { /* 戻ったあと、アプリを選び直せばよい */ }
   }
   function renderLink() {
+    renderSecret();
     const on = linkOn(), waiting = !$('lk-wait').classList.contains('hidden');
     $('lk-off').classList.toggle('hidden', on || waiting);
     $('lk-on').classList.toggle('hidden', !on);
@@ -719,6 +722,81 @@
     if (!await ask('この端末の GitHub 連携をやめますか？\nGitHub 側の許可は残ります。完全にやめるときは、GitHub の設定の「Applications」で外してください。', '連携をやめる', 'このままにする')) return;
     lkRun++; dropLink(); renderLink(); renderStatus(); notice('この端末の GitHub 連携をやめました。');
   };
+  // ---- Actions の Secret に登録する ----
+  // 連携トークンでリポジトリの公開鍵を読み、キーをこの端末で暗号にしてから送る（GitHub の決まり：libsodium の sealed box）。
+  // 要るのは GitHub App の「Secrets: Read and write」。値は画面・ログ・URL に出さない
+  const SECRET_NAMES = { gemini: 'GEMINI_API_KEY', groq: 'GROQ_API_KEY', anthropic: 'ANTHROPIC_API_KEY', openai: 'OPENAI_API_KEY',
+    openrouter: 'OPENROUTER_API_KEY', youtube: 'YOUTUBE_API_KEY', gtts: 'GOOGLE_TTS_API_KEY' };
+  const secretNameOk = n => /^[A-Z_][A-Z0-9_]{0,99}$/.test(n) && !/^GITHUB_/.test(n);
+  const SC_PERM = 'キー・ターミナルの GitHub App に、Secret を書き込む権限がまだありません。App の権限に「Secrets: Read and write」が入っていて、GitHub から届く権限追加の確認を承認してあるかを確かめてから、もう一度押してください。';
+  let scAuto = true;   // 名前を自分で書き換えるまでは、キーに合わせた名前を入れる
+  function scPrefill(service, name) {
+    if (service && SERVICES[service] && [...$('sc-key').options].some(o => o.value === service)) $('sc-key').value = service;
+    const n = String(name || '').trim().toUpperCase();
+    if (secretNameOk(n)) { $('sc-name').value = n; scAuto = false; }
+  }
+  function renderSecret() {
+    const keys = [...new Set(ledger.keys.filter(k => secrets[k.id] && SERVICES[k.service]).map(k => k.service))];
+    const repos = linkRepos().filter(l => l.push);
+    const need = !linkOn() ? '先に、上の「GitHub と連携する」で連携してください。Secret は、連携で書き込めるリポジトリに登録します。'
+      : !keys.length ? '先に、上の「API キー」でキーを登録してください。'
+      : !repos.length ? '連携で書き込めるリポジトリがありません。上の「GitHub と連携する」で、保存先のリポジトリを選んでください。' : '';
+    $('sc-need').textContent = need;
+    $('sc-need').classList.toggle('hidden', !need);
+    $('sc-form').classList.toggle('hidden', !!need);
+    if (need) return;
+    const ks = $('sc-key'), kcur = ks.value || $('su-service').value;
+    ks.textContent = '';
+    keys.forEach(k => ks.appendChild(new Option(`${SERVICES[k].name} のキー`, k)));
+    if (keys.includes(kcur)) ks.value = kcur;
+    const rs = $('sc-repo'), rcur = rs.value, a = appById($('su-app').value), mine = a && linkRepoOf(a);
+    rs.textContent = '';
+    repos.forEach(l => rs.appendChild(new Option(l.repo, l.repo)));
+    if (rcur && repos.some(l => l.repo === rcur)) rs.value = rcur;
+    else if (mine && repos.some(l => l.repo === mine.repo)) rs.value = mine.repo;
+    if (scAuto) $('sc-name').value = SECRET_NAMES[ks.value] || '';
+  }
+  $('sc-key').onchange = () => { if (scAuto) $('sc-name').value = SECRET_NAMES[$('sc-key').value] || ''; };
+  $('sc-name').addEventListener('input', () => { scAuto = false; });
+  function ghSend(method, path, token, body) {
+    const h = { Authorization: `Bearer ${token}`, Accept: 'application/vnd.github+json', 'X-GitHub-Api-Version': '2022-11-28' };
+    if (body) h['Content-Type'] = 'application/json';
+    return fetch(GH_API + path, { method, headers: h, body: body ? JSON.stringify(body) : undefined, cache: 'no-store' });
+  }
+  function scError(status) {
+    if (status === 401) return 'GitHub の連携が使えなくなっています。［連携をやめる］を押してから、もう一度連携してください。';
+    if (status === 403) return SC_PERM;
+    if (status === 404) return 'このリポジトリの Secret に届きませんでした。リポジトリがキー・ターミナルの保存先に選んであるかを確かめてください。選んであるなら、次のことを確かめてください。' + SC_PERM;
+    if (status === 422) return 'GitHub が、この Secret の名前か中身を受け付けませんでした。名前を確かめてください。';
+    return `GitHub に登録できませんでした（${status}）。通信を確かめて、もう一度押してください。`;
+  }
+  $('sc-save').onclick = async () => {
+    const svc = $('sc-key').value, k = ledger.keys.find(x => x.service === svc && secrets[x.id]);
+    const repo = $('sc-repo').value, name = $('sc-name').value.trim().toUpperCase();
+    if (!linkOn() || !k || !linkHas(repo)) { renderSecret(); return; }
+    if (!secretNameOk(name)) { notice('Secret の名前は、英大文字・数字・「_」で入れてください。数字と「GITHUB_」で始まる名前は使えません。', true); return; }
+    const [o, r] = repoSlug(repo).split('/'), base = `/repos/${encodeURIComponent(o)}/${encodeURIComponent(r)}/actions/secrets`, tok = secrets.link;
+    const btn = $('sc-save'); btn.disabled = true;
+    try {
+      const pk = await ghSend('GET', `${base}/public-key`, tok);
+      if (!pk.ok) { notice(scError(pk.status), true); return; }
+      const j = await pk.json(), keyId = String(j.key_id || '');
+      let pub = null;
+      try { pub = Uint8Array.from(atob(String(j.key || '')), c => c.charCodeAt(0)); } catch (e) { /* 下で断る */ }
+      if (!pub || pub.length !== 32 || !/^[\w-]{1,100}$/.test(keyId)) { notice('GitHub から受け取った鍵の形が違います。もう一度押してください。', true); return; }
+      const ex = await ghSend('GET', `${base}/${name}`, tok);
+      if (ex.status === 200 && !await ask(`${repo} には、Secret「${name}」がもう登録してあります。${SERVICES[svc].name} のキーで置き換えますか？`, '置き換える')) return;
+      if (ex.status !== 200 && ex.status !== 404) { notice(scError(ex.status), true); return; }
+      const sealed = sealBox(new TextEncoder().encode(secrets[k.id]), pub);
+      let bin = ''; sealed.forEach(b => { bin += String.fromCharCode(b); });
+      const put = await ghSend('PUT', `${base}/${name}`, tok, { encrypted_value: btoa(bin), key_id: keyId });
+      if (put.status === 201 || put.status === 204) notice(`${repo} に、Secret「${name}」として ${SERVICES[svc].name} のキーを登録しました。Actions はこの名前でキーを読めます。`);
+      else notice(scError(put.status), true);
+    } catch (e) {
+      notice('GitHub に登録できませんでした。通信を確かめて、もう一度押してください。', true);
+    } finally { btn.disabled = false; }
+  };
+
   // GitHub の「保存先を選ばせる」画面から戻ったとき（Setup URL。アドレスに installation_id などが付く）
   function linkReturn() {
     const q = new URLSearchParams(location.search);
@@ -1176,7 +1254,7 @@
     if (h.startsWith('#setup')) {
       const p = new URLSearchParams(h.split('?')[1] || '');
       history.replaceState(null, '', location.pathname + location.search);
-      openSetup({ app: p.get('app') || undefined, role: p.get('role'), service: p.get('service'), back: p.get('back') });
+      openSetup({ app: p.get('app') || undefined, role: p.get('role'), service: p.get('service'), back: p.get('back'), secret: p.get('secret') });
       return;
     }
     const v = h.slice(1);

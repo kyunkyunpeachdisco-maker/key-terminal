@@ -147,6 +147,25 @@
       <p class="note">同じリポジトリでも、用途ごと（自分用・友達用）に別のトークンにします。全部のリポジトリに効く1本のトークンは作りません。端末ごとに発行しても、「ほかの端末へ」タブで別の端末から送ってもかまいません。</p>
     </div>
 
+    <!-- 友達への招待リンク（読むだけ）。登録した「友達に渡す（読むだけ）」のトークンを入れたリンクを作る。リンクの文字は画面に出さない -->
+    <div id="su-invite" class="card hidden">
+      <h2>3. 友達への招待リンク（読むだけ）</h2>
+      <p id="iv-what"></p>
+      <p id="iv-need" class="note hidden">先に「2. トークン」で、「友達に渡す（読むだけ）」のトークンを登録してください。</p>
+      <div id="iv-form">
+        <label><span id="iv-name-label"></span>
+          <input id="iv-name" type="text" autocomplete="off" spellcheck="false" maxlength="30">
+        </label>
+        <button id="iv-make" class="primary">招待リンクを作る</button>
+        <div id="iv-out" class="hidden">
+          <p class="note">招待リンクを作りました。友達に送ってください。</p>
+          <div class="row"><button id="iv-copy" class="small">リンクをコピー</button><button id="iv-share" class="small">送る</button><button id="iv-show" class="small" aria-expanded="false" aria-controls="iv-qr">QR を表示する</button></div>
+          <div id="iv-qr" class="qr hidden"></div>
+        </div>
+      </div>
+      <p id="iv-warn" class="note"></p>
+    </div>
+
     <div id="su-keys" class="card">
       <h2>API キー</h2>
       <div id="su-key-use"></div>

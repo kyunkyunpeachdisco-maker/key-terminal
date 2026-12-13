@@ -6,7 +6,7 @@
  */
 (function () {
   'use strict';
-  const APP_VERSION = 'claude/github-app-link-494ad21';
+  const APP_VERSION = 'master-ce8594b';
   const { age, qrcode } = window.KTVendor;
   const $ = id => document.getElementById(id);
   const el = (tag, cls, text) => { const e = document.createElement(tag); if (cls) e.className = cls; if (text != null) e.textContent = text; return e; };
@@ -31,6 +31,9 @@
     { id: 'honkowa-soup', name: '本当にあった怖いスープ', path: 'honkowa-soup/', repoName: 'honkowa-soup-data',
       roles: { 'owner-rw': 'honkowa-soup', 'friend-ro': 'honkowa-soup-friends', 'friend-rw': 'honkowa-soup-friends-write' },
       services: ['gemini', 'groq'],
+      // 友達への招待リンク（読むだけ）。アプリの #i= の受け口と同じ形（{ r: リポジトリ, t: トークン, n: 名前 }）で作る
+      invite: { hash: 'i', what: '問題集', nameLabel: '問題集の名前（友達の画面に出ます）',
+                warn: '招待リンクを知っている人は誰でも、問題集（答えを含む）を読めます。渡すのをやめたいときは、GitHub でこのトークンを削除してください（リンクが使えなくなります）。トークンの期限が切れたときも、リンクは使えなくなります。' },
       // キーごとの使い道（#18）。need：必須か任意か（いつ要るか）
       keyUse: { gemini: { need: 'AI が審判のとき（AI と遊ぶとき）は必須', what: 'AI の審判に使います。' },
                 groq: { need: '任意', what: 'Gemini の回数が足りないときの予備に使います。' } },
@@ -227,11 +230,18 @@
     const r = el('span', 'row');
     r.appendChild(badge(secrets[t.id] ? stateOf(t.expires) : { cls: 'bad', text: '値がない' }));
     const chk = el('button', 'small', '確かめる'); chk.onclick = () => checkToken(t); r.appendChild(chk);
+    const ia = t.role === 'friend-ro' && inviteAppOf(t.repo);
+    if (ia) { const iv = el('button', 'small', '招待リンク'); iv.onclick = () => { openSetup({ app: ia.id, role: 'friend-ro' }); $('su-repo').value = t.repo; renderInvite(); $('su-invite').scrollIntoView(); }; r.appendChild(iv); }
     const del = el('button', 'small', '消す');
     del.onclick = async () => { if (await ask(`このトークン（${t.repo}・${ROLES[t.role] ? ROLES[t.role].label : t.role}）をこの端末の登録から消しますか？\nGitHub のトークン自体は消えません。`, '消す')) { removeToken(t.id); renderStatus(); } };
     r.appendChild(del);
     li.appendChild(r);
     return li;
+  }
+  // 招待リンクを作れるアプリ（そのリポジトリを登録したアプリが invite を持つとき）
+  function inviteAppOf(repo) {
+    const r = ledger.repos.find(x => sameRepo(x.repo, repo)), a = r && appById(r.app);
+    return a && a.invite ? a : null;
   }
   function renderStatus() {
     renderLegacy();
@@ -378,6 +388,7 @@
   function setupFill() {
     const a = appById($('su-app').value);
     $('su-github').classList.toggle('hidden', !a);
+    if (!a) renderInvite();
     $('su-app-note').textContent = a ? `公開ページ：https://kyunkyunpeachdisco-maker.github.io/${a.path}` : '';
     if (a) {
       $('su-repo-name').textContent = a.repoName;
@@ -428,6 +439,7 @@
     box.appendChild(document.createTextNode(names.length > 1 ? ' を、どちらも ' : ' を '));
     box.appendChild(el('code', '', ROLES[ro].perm));
     box.appendChild(document.createTextNode(' にする'));
+    renderInvite();
     // 手順2：選ぶリポジトリの名前を、欄に入っている名前（無ければ案内どおりの名前）で差しこむ（#28）
     const acc = $('su-access'), rname = (repoSlug($('su-repo').value) || '').split('/')[1] || a.repoName;
     acc.textContent = '「'; acc.appendChild(el('b', '', rname)); acc.appendChild(document.createTextNode('」を選んでください'));
@@ -467,6 +479,7 @@
     save();
     $('su-token').value = '';
     notice(`トークンを登録しました（${r}・${ROLES[ro].label}）。「状況」の［確かめる］で使えるか確かめられます。`);
+    renderInvite();
     showBack();
   };
   $('su-save-key').onclick = async () => {
@@ -500,6 +513,66 @@
     if (service && !app) $('su-keys').scrollIntoView();
   }
 
+  // ---- 友達への招待リンク（読むだけ） ----
+  // リンクの文字は画面に出さない（コピー・送る・QR だけ）。作ったリンクは、画面を離れたら捨てる
+  let ivUrl = '';
+  function inviteToken(repo) { return ledger.tokens.find(t => sameRepo(t.repo, repo) && t.role === 'friend-ro' && secrets[t.id]); }
+  function renderInvite() {
+    const a = appById($('su-app').value), on = !!(a && a.invite && $('su-role').value === 'friend-ro');
+    $('su-invite').classList.toggle('hidden', !on);
+    ivUrl = ''; $('iv-out').classList.add('hidden'); $('iv-qr').classList.add('hidden'); $('iv-qr').textContent = '';
+    $('iv-show').setAttribute('aria-expanded', 'false'); $('iv-show').textContent = 'QR を表示する';
+    if (!on) return;
+    const r = repoSlug($('su-repo').value), has = !!(r && inviteToken(r));
+    $('iv-what').textContent = `「${a.name}」の${a.invite.what}を、読むだけで友達に渡すリンクを作ります。リンクには、登録した「友達に渡す（読むだけ）」のトークンが入ります。友達は、GitHub のアカウントがなくても使えます。`;
+    $('iv-name-label').textContent = a.invite.nameLabel;
+    if (!$('iv-name').value) $('iv-name').value = (r && r.split('/')[0]) || ownerGuess() || '';
+    $('iv-need').classList.toggle('hidden', has);
+    $('iv-form').classList.toggle('hidden', !has);
+    $('iv-warn').textContent = a.invite.warn;
+    $('iv-share').classList.toggle('hidden', !navigator.share);
+  }
+  // アプリの受け口と同じ作り：JSON → deflate-raw（使えなければそのまま）→ base64url。先頭の z / j で見分ける
+  const b64url = bytes => { let bin = ''; bytes.forEach(b => { bin += String.fromCharCode(b); }); return btoa(bin).replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, ''); };
+  async function inviteCode(obj) {
+    const bytes = new TextEncoder().encode(JSON.stringify(obj));
+    if (window.CompressionStream) return 'z' + b64url(new Uint8Array(await new Response(new Blob([bytes]).stream().pipeThrough(new CompressionStream('deflate-raw'))).arrayBuffer()));
+    return 'j' + b64url(bytes);
+  }
+  $('iv-make').onclick = async () => {
+    const a = appById($('su-app').value), r = repoSlug($('su-repo').value), t = r && inviteToken(r);
+    if (!a || !a.invite || !t) { renderInvite(); return; }
+    const v = secrets[t.id], name = $('iv-name').value.trim().slice(0, 30) || r.split('/')[0];
+    const own = ledger.tokens.find(x => sameRepo(x.repo, r) && x.role !== 'friend-ro' && secrets[x.id] === v);
+    if (own) { notice('このトークンは、自分用のトークンと同じです。友達用（読むだけ）のトークンを別に発行して登録してください（渡すのをやめるとき、友達の分だけ止められるようにするため）。', true); return; }
+    $('iv-make').disabled = true; notice('GitHub に問い合わせています…');
+    try {
+      const res = await fetch(`https://api.github.com/repos/${r}`, { headers: { Authorization: `Bearer ${v}`, Accept: 'application/vnd.github+json', 'X-GitHub-Api-Version': '2022-11-28' } });
+      if (res.status === 401) { notice('招待リンクを作れませんでした。このトークンは無効か、期限が切れています。発行し直して、入れ直してください。', true); return; }
+      if (!res.ok) { notice(`招待リンクを作れませんでした。このトークンでは ${r} が見えません。発行画面で、このリポジトリを選んだかを確かめてください。`, true); return; }
+      const j = await res.json();
+      if (j.permissions && j.permissions.push) { notice('招待リンクを作れませんでした。このトークンは書き込みもできます。権限を「Read-only」にして、友達用（読むだけ）のトークンを発行し直してください。', true); return; }
+      ivUrl = `https://kyunkyunpeachdisco-maker.github.io/${a.path}#${a.invite.hash}=` + await inviteCode({ r, t: v, n: name });
+      $('iv-out').classList.remove('hidden'); $('iv-qr').classList.add('hidden'); $('iv-qr').textContent = '';
+      $('iv-show').setAttribute('aria-expanded', 'false'); $('iv-show').textContent = 'QR を表示する';
+      notice('招待リンクを作りました。');
+    } catch (e) { notice('招待リンクを作れませんでした。通信できません。', true); }
+    finally { $('iv-make').disabled = false; }
+  };
+  $('iv-name').addEventListener('input', () => { if (ivUrl) renderInvite(); });
+  $('iv-copy').onclick = () => copy(ivUrl);
+  $('iv-share').onclick = async () => {
+    const a = appById($('su-app').value); if (!ivUrl || !a) return;
+    try { await navigator.share({ title: a.name, text: `「${$('iv-name').value.trim() || a.name}」の${a.invite.what}への招待`, url: ivUrl }); }
+    catch (e) { if (e.name !== 'AbortError') copy(ivUrl); }
+  };
+  $('iv-show').onclick = () => {
+    const box = $('iv-qr'), open = box.classList.contains('hidden');
+    box.textContent = '';
+    if (open && ivUrl) { try { const q = qrcode(0, 'L'); q.addData(ivUrl); q.make(); const img = el('img'); img.alt = '招待リンクの QR'; img.src = q.createDataURL(4, 4); box.appendChild(img); } catch (e) { notice('QR にできませんでした。リンクをコピーして送ってください。', true); } }
+    box.classList.toggle('hidden', !open);
+    $('iv-show').setAttribute('aria-expanded', String(open)); $('iv-show').textContent = open ? 'QR を隠す' : 'QR を表示する';
+  };
   // ---- GitHub 連携（GitHub App・デバイスフロー） ----
   // 連携トークンは secrets.link に置き、台帳には ledger.link（ユーザー名など）と ledger.linkRepos（連携で届くリポジトリ）だけを置く。
   // ほかの端末へ送るときや書き出しには入れない（端末ごとに連携する）。GitHub への取り次ぎは game-relay の /gh/device/*（秘密は持たない）

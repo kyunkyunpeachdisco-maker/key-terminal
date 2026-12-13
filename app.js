@@ -6,7 +6,7 @@
  */
 (function () {
   'use strict';
-  const APP_VERSION = 'master-ce8594b';
+  const APP_VERSION = 'master-0a0166e';
   const { age, qrcode } = window.KTVendor;
   const $ = id => document.getElementById(id);
   const el = (tag, cls, text) => { const e = document.createElement(tag); if (cls) e.className = cls; if (text != null) e.textContent = text; return e; };
@@ -29,7 +29,8 @@
   // legacy：アプリが自分で保存している場所（取り込み用）
   const APPS = [
     { id: 'honkowa-soup', name: '本当にあった怖いスープ', path: 'honkowa-soup/', repoName: 'honkowa-soup-data',
-      roles: { 'owner-rw': 'honkowa-soup', 'friend-ro': 'honkowa-soup-friends', 'friend-rw': 'honkowa-soup-friends-write' },
+      // 友達に渡す読み書き（friend-rw）は新しく作らない（2026-12-13。問題を追加できる招待は共同編集者の招待に変えた）。前に登録した分は、状況にそのまま出る
+      roles: { 'owner-rw': 'honkowa-soup', 'friend-ro': 'honkowa-soup-friends' },
       services: ['gemini', 'groq'],
       // 友達への招待リンク（読むだけ）。アプリの #i= の受け口と同じ形（{ r: リポジトリ, t: トークン, n: 名前 }）で作る
       invite: { hash: 'i', what: '問題集', nameLabel: '問題集の名前（友達の画面に出ます）',

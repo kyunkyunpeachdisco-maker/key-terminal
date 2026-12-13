@@ -6,7 +6,7 @@
  */
 (function () {
   'use strict';
-  const APP_VERSION = 'v0.2.13';
+  const APP_VERSION = 'claude/github-app-link-494ad21';
   const { age, qrcode } = window.KTVendor;
   const $ = id => document.getElementById(id);
   const el = (tag, cls, text) => { const e = document.createElement(tag); if (cls) e.className = cls; if (text != null) e.textContent = text; return e; };
@@ -54,6 +54,10 @@
   const appById = id => APPS.find(a => a.id === id);
   // 一覧から外したアプリ（#20）。この端末に前の登録が残っていれば、状況タブに「一覧から外したアプリ」として出し、消せるようにする（消すまでは残る）
   const RETIRED = [{ id: 'ohire', name: 'Ohire' }, { id: 'note-analyzer', name: 'note アナライザー' }];
+  // GitHub 連携（GitHub App）。名前は 2026-12-11 に登録した App「key-terminal」（https://github.com/apps/key-terminal）
+  const GH_APP_SLUG = 'key-terminal';
+  const GH_RELAY = 'https://game-relay.game-relay-worker.workers.dev', GH_API = 'https://api.github.com';
+  const LINK_RETURN = 'key-terminal-link-return';
 
   // ---- 保存 ----
   const LEDGER = 'key-terminal-ledger', SECRETS = 'key-terminal-secrets', DEVICE = 'key-terminal-device';
@@ -72,7 +76,7 @@
   const save = () => { lsSet(LEDGER, JSON.stringify(ledger)); lsSet(SECRETS, JSON.stringify(secrets)); };
   // ほかのタブ（同じ github.io のアプリを含む）で変わったら読み直す
   window.addEventListener('storage', e => {
-    if (e.key === LEDGER || e.key === SECRETS) { ledger = readJson(LEDGER, ledger); secrets = readJson(SECRETS, secrets); renderStatus(); }
+    if (e.key === LEDGER || e.key === SECRETS) { ledger = readJson(LEDGER, ledger); secrets = readJson(SECRETS, secrets); renderStatus(); renderLink(); }
   });
   const device = () => (lsGet(DEVICE) || '').slice(0, 40);
   const newId = () => [...crypto.getRandomValues(new Uint8Array(8))].map(b => b.toString(16).padStart(2, '0')).join('');
@@ -231,6 +235,8 @@
   }
   function renderStatus() {
     renderLegacy();
+    $('ls-text').textContent = linkOn() ? `GitHub の ${ledger.link.login} と連携しています。連携で使えるリポジトリは ${linkRepos().length} 件です。` : 'GitHub とは、まだ連携していません。連携すると、トークンを発行して貼らなくても、アプリが記録を保存できます。';
+    $('ls-go').textContent = linkOn() ? '連携の設定を開く' : 'GitHub と連携する';
     const box = $('app-cards'); box.textContent = '';
     const gone = RETIRED.filter(a => ledger.repos.some(r => r.app === a.id)).map(a => ({ ...a, retired: true, services: [] }));
     [...APPS, ...gone].forEach(a => {
@@ -246,6 +252,7 @@
         const worst = toks.map(t => stateOf(t.expires)).sort((x, y) => ['bad', 'soon', 'none', 'ok'].indexOf(x.cls) - ['bad', 'soon', 'none', 'ok'].indexOf(y.cls))[0];
         st = worst.cls === 'bad' ? { cls: 'bad', text: '期限切れあり' } : worst.cls === 'soon' ? { cls: 'soon', text: '期限間近' } : { cls: 'ok', text: 'トークン登録済み' };
       }
+      if (st.cls !== 'ok' && repos.some(r => linkHas(r.repo))) st = { cls: 'ok', text: '連携で使える' };
       head.appendChild(badge(st));
       c.appendChild(head);
       const ul = el('ul', 'items');
@@ -260,6 +267,8 @@
         };
         li.appendChild(d);
         ul.appendChild(li);
+        const lr = linkRepos().find(l => sameRepo(l.repo, r.repo));
+        if (lr) { const li2 = el('li'); li2.appendChild(el('span', 'what', `GitHub 連携：${lr.push ? '読み書き' : '読むだけ'}できます`)); li2.appendChild(badge({ cls: 'ok', text: '期限なし' })); ul.appendChild(li2); }
         ledger.tokens.filter(t => sameRepo(t.repo, r.repo)).forEach(t => ul.appendChild(tokenItem(t)));
       });
       a.services.forEach(s => {
@@ -401,6 +410,7 @@
     }
     $('su-key-form').classList.toggle('hidden', !!a && !a.services.length);
     keyFill();
+    renderLink();
   }
   function roleFill() {
     const a = appById($('su-app').value); if (!a) return;
@@ -488,6 +498,168 @@
     showBack();
     show('setup');
     if (service && !app) $('su-keys').scrollIntoView();
+  }
+
+  // ---- GitHub 連携（GitHub App・デバイスフロー） ----
+  // 連携トークンは secrets.link に置き、台帳には ledger.link（ユーザー名など）と ledger.linkRepos（連携で届くリポジトリ）だけを置く。
+  // ほかの端末へ送るときや書き出しには入れない（端末ごとに連携する）。GitHub への取り次ぎは game-relay の /gh/device/*（秘密は持たない）
+  const linkOn = () => !!(ledger.link && secrets.link);
+  const linkRepos = () => (linkOn() && Array.isArray(ledger.linkRepos) ? ledger.linkRepos : []);
+  const linkHas = repo => linkRepos().some(l => sameRepo(l.repo, repo));
+  function linkRepoOf(a) {
+    const mine = ledger.repos.filter(r => r.app === a.id);
+    return linkRepos().find(l => mine.some(r => sameRepo(r.repo, l.repo))) || null;
+  }
+  const newRepoUrl = a => `https://github.com/new?name=${encodeURIComponent(a.repoName)}&visibility=private`;
+  const ghUrlOk = u => { try { const x = new URL(u); return x.protocol === 'https:' && x.hostname === 'github.com' ? x.href : ''; } catch (e) { return ''; } };
+  const wait = ms => new Promise(r => setTimeout(r, ms));
+  async function relayPost(path, body) {
+    const r = await fetch(GH_RELAY + path, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body || {}) });
+    let j = null; try { j = await r.json(); } catch (e) { /* 形が違えば空として扱う */ }
+    return { status: r.status, j: j && typeof j === 'object' ? j : {} };
+  }
+  async function ghGet(path, token) {
+    const r = await fetch(GH_API + path, { headers: { Authorization: `Bearer ${token}`, Accept: 'application/vnd.github+json', 'X-GitHub-Api-Version': '2022-11-28' } });
+    if (!r.ok) { const e = new Error('github'); e.status = r.status; throw e; }
+    return r.json();
+  }
+  // 連携で届くリポジトリを読み直す。アプリのリポジトリがまだ台帳に無ければ、案内どおりの名前のものを登録する
+  async function refreshLinkRepos() {
+    if (!linkOn()) return false;
+    const tok = secrets.link;
+    try {
+      const ins = await ghGet('/user/installations?per_page=100', tok), list = [];
+      for (const i of (ins.installations || [])) {
+        const id = Number(i.id); if (!Number.isSafeInteger(id) || id <= 0) continue;
+        for (let page = 1; page <= 10; page++) {
+          const r = await ghGet(`/user/installations/${id}/repositories?per_page=100&page=${page}`, tok), rs = r.repositories || [];
+          rs.forEach(x => {
+            const repo = repoSlug(x && x.full_name);
+            if (repo && !list.some(y => sameRepo(y.repo, repo))) list.push({ repo, installationId: id, push: x.permissions ? !!x.permissions.push : true });
+          });
+          if (rs.length < 100) break;
+        }
+      }
+      ledger.linkRepos = list;
+      APPS.forEach(a => {
+        if (ledger.repos.some(r => r.app === a.id)) return;
+        const l = list.find(x => x.repo.split('/')[1].toLowerCase() === a.repoName.toLowerCase());
+        if (l) putRepo(l.repo, a.id);
+      });
+      save();
+      return true;
+    } catch (e) {
+      if (e.status === 401) notice('GitHub の連携が使えなくなっています。GitHub 側で外された可能性があります。［連携をやめる］を押してから、もう一度連携してください。', true);
+      else notice('連携で使えるリポジトリを読めませんでした。通信を確かめて、もう一度試してください。', true);
+      return false;
+    }
+  }
+  let lkRun = 0;   // 進んでいる連携の番号。やめる・やり直すときに、古い待ちを止める
+  function lkWait(on) { $('lk-wait').classList.toggle('hidden', !on); renderLink(); }
+  async function startLink() {
+    const run = ++lkRun;
+    $('lk-start').disabled = true;
+    let res = null;
+    try { res = await relayPost('/gh/device/code'); } catch (e) { /* 下で知らせる */ }
+    $('lk-start').disabled = false;
+    if (run !== lkRun) return;
+    const j = res ? res.j : {};
+    if (res && res.status === 503 && j.error === 'not_configured') { notice('連携の準備が、まだできていません。今は、下の「2. トークン」で登録してください。', true); return; }
+    const user = String(j.user_code || ''), dev = String(j.device_code || '');
+    if (!res || res.status !== 200 || !/^[A-Z0-9-]{4,20}$/.test(user) || !/^[A-Za-z0-9_-]{1,200}$/.test(dev)) { notice('GitHub との連携を始められませんでした。通信を確かめて、もう一度押してください。', true); return; }
+    const uri = ghUrlOk(j.verification_uri) || 'https://github.com/login/device';
+    let every = Math.min(Math.max(Number(j.interval) || 5, 1), 60) * 1000;
+    const until = Date.now() + Math.min(Math.max(Number(j.expires_in) || 900, 60), 1800) * 1000;
+    $('lk-code').textContent = user;
+    $('lk-open').href = uri;
+    const qr = $('lk-qr'); qr.textContent = '';
+    try { const q = qrcode(0, 'L'); q.addData(uri); q.make(); const img = el('img'); img.alt = 'GitHub のコード入力画面を開く QR'; img.src = q.createDataURL(4, 4); qr.appendChild(img); } catch (e) { /* QR にできなくても、リンクで開ける */ }
+    lkWait(true);
+    while (run === lkRun) {
+      await wait(every);
+      if (run !== lkRun) return;
+      if (Date.now() > until) { lkRun++; lkWait(false); notice('コードの期限が切れました。もう一度［GitHub と連携する］を押してください。', true); return; }
+      let r;
+      try { r = await relayPost('/gh/device/token', { device_code: dev }); } catch (e) { continue; }   // 通信が途切れても、期限までは待ち続ける
+      if (run !== lkRun) return;
+      const t = r.j, tok = typeof t.access_token === 'string' ? cleanSecret(t.access_token) : '';
+      if (tok) { lkRun++; await finishLink(tok); return; }
+      if (t.error === 'authorization_pending') continue;
+      if (t.error === 'slow_down') { every = Math.max(every + 5000, (Number(t.interval) || 0) * 1000); continue; }
+      lkRun++; lkWait(false);
+      if (t.error === 'access_denied') notice('GitHub で連携が断られました。連携するときは、もう一度押してください。', true);
+      else if (t.error === 'expired_token') notice('コードの期限が切れました。もう一度［GitHub と連携する］を押してください。', true);
+      else notice('連携できませんでした。もう一度［GitHub と連携する］を押してください。', true);
+      return;
+    }
+  }
+  async function finishLink(tok) {
+    let u;
+    try { u = await ghGet('/user', tok); } catch (e) { lkWait(false); notice('連携のあと、GitHub のユーザー名を読めませんでした。もう一度押してください。', true); return; }
+    const login = String(u.login || '').replace(/[^A-Za-z0-9-]/g, '').slice(0, 39);
+    ledger.link = { login, userId: Number(u.id) || 0, linkedAt: today() };
+    ledger.linkRepos = [];
+    secrets.link = tok;
+    save();
+    if (login) lsSet(OWNER, login);
+    $('lk-wait').classList.add('hidden');
+    await refreshLinkRepos();
+    notice(`GitHub の ${login} と連携しました。`);
+    renderLink(); renderStatus();
+  }
+  function dropLink() { delete ledger.link; delete ledger.linkRepos; delete secrets.link; save(); }
+  // 保存先を選ぶ画面（GitHub）から戻ったとき、どのアプリの登録の途中だったかを覚えておく（同じタブで開くので sessionStorage が残る）
+  function rememberReturn(app) {
+    try { sessionStorage.setItem(LINK_RETURN, JSON.stringify({ app, back: backUrl })); } catch (e) { /* 戻ったあと、アプリを選び直せばよい */ }
+  }
+  function renderLink() {
+    const on = linkOn(), waiting = !$('lk-wait').classList.contains('hidden');
+    $('lk-off').classList.toggle('hidden', on || waiting);
+    $('lk-on').classList.toggle('hidden', !on);
+    const box = $('lk-app'); box.textContent = '';
+    if (!on) return;
+    $('lk-who').textContent = `GitHub の ${ledger.link.login} と連携しています。`;
+    const a = appById($('su-app').value); if (!a) return;
+    const l = linkRepoOf(a);
+    if (l) { box.appendChild(el('p', '', `${a.name} の保存先（${l.repo}）を、連携で${l.push ? '読み書き' : '読むだけ'}できます。トークンを登録する必要はありません。`)); return; }
+    box.appendChild(el('p', '', `${a.name} の保存先は、まだ連携で使えません。次の順に進めてください。`));
+    const ol = el('ol');
+    const li1 = el('li'), a1 = el('a', '', '保存先のリポジトリの作成画面');
+    a1.href = newRepoUrl(a); a1.target = '_blank'; a1.rel = 'noopener';
+    li1.append(a1, document.createTextNode(`を開き、「Create repository」を押します。名前（${a.repoName}）と「Private」は入力済みです。すでに作ってあれば、この手順は飛ばしてください。`));
+    const li2 = el('li'), a2 = el('a', '', 'キー・ターミナルに保存先を選ばせる画面');
+    a2.href = `https://github.com/apps/${GH_APP_SLUG}/installations/new`;
+    a2.addEventListener('click', () => rememberReturn(a.id));
+    li2.append(a2, document.createTextNode(`を開きます。「Only select repositories」を選び、${a.repoName} を選んで保存すると、この画面に戻ります。`));
+    ol.append(li1, li2); box.appendChild(ol);
+    const re = el('button', 'small', '選んだリポジトリを読み直す');
+    re.onclick = async () => { re.disabled = true; const ok = await refreshLinkRepos(); re.disabled = false; renderLink(); renderStatus(); if (ok && linkRepoOf(a)) { notice(`${a.name} の保存先を、連携で使えるようになりました。`); showBack(); } };
+    box.appendChild(re);
+    box.appendChild(el('p', 'note', 'この画面に戻ってこなかったときは、［選んだリポジトリを読み直す］を押してください。'));
+  }
+  $('lk-start').onclick = startLink;
+  $('ls-go').onclick = () => { openSetup({}); $('su-link').scrollIntoView(); };
+  $('lk-cancel').onclick = () => { lkRun++; lkWait(false); };
+  $('lk-copy').onclick = () => copy($('lk-code').textContent);
+  $('lk-drop').onclick = async () => {
+    if (!await ask('この端末の GitHub 連携をやめますか？\nGitHub 側の許可は残ります。完全にやめるときは、GitHub の設定の「Applications」で外してください。', '連携をやめる', 'このままにする')) return;
+    lkRun++; dropLink(); renderLink(); renderStatus(); notice('この端末の GitHub 連携をやめました。');
+  };
+  // GitHub の「保存先を選ばせる」画面から戻ったとき（Setup URL。アドレスに installation_id などが付く）
+  function linkReturn() {
+    const q = new URLSearchParams(location.search);
+    if (!q.has('installation_id') && !q.has('setup_action')) return false;
+    history.replaceState(null, '', location.pathname + location.hash);
+    let r = {};
+    try { r = JSON.parse(sessionStorage.getItem(LINK_RETURN) || '{}') || {}; sessionStorage.removeItem(LINK_RETURN); } catch (e) { r = {}; }
+    openSetup({ app: typeof r.app === 'string' ? r.app : undefined, back: typeof r.back === 'string' ? r.back : '' });
+    if (!linkOn()) { notice('先に［GitHub と連携する］を押して、連携してください。'); return true; }
+    refreshLinkRepos().then(ok => {
+      renderLink(); renderStatus();
+      const a = appById($('su-app').value);
+      if (ok && a && linkRepoOf(a)) { notice(`${a.name} の保存先を、連携で使えるようになりました。`); showBack(); }
+    });
+    return true;
   }
 
   // ---- 暗号（age・合言葉） ----
@@ -598,28 +770,30 @@
   function statusObj() {
     return {
       terminal: location.origin + location.pathname, updated: new Date().toISOString(), device: device() || null,
+      githubLink: linkOn() ? { login: ledger.link.login } : null,
       apps: APPS.map(a => {
         const repos = ledger.repos.filter(r => r.app === a.id).map(r => r.repo);
         return {
           app: a.id, name: a.name, page: `https://kyunkyunpeachdisco-maker.github.io/${a.path}`,
           dataRepos: repos.map(r => ({
-            repo: r, url: `https://github.com/${r}`,
+            repo: r, url: `https://github.com/${r}`, linked: linkHas(r),
             tokens: ledger.tokens.filter(t => sameRepo(t.repo, r)).map(t => ({ role: t.role, permission: ROLES[t.role] ? ((a.perms && a.perms[t.role]) || ['Contents']).map(n => `${n}: ${ROLES[t.role].perm}`).join(', ') : '', registered: !!secrets[t.id], expires: t.expires || 'unknown', daysLeft: daysLeft(t.expires) })),
           })),
           apiKeys: a.services.map(s => { const k = ledger.keys.find(x => x.service === s); return { service: s, registered: !!(k && secrets[k.id]), expires: k ? (k.expires || 'unknown') : null }; }),
-          setupDone: repos.length > 0 && ledger.tokens.some(t => repos.some(r => sameRepo(r, t.repo)) && t.role === 'owner-rw' && secrets[t.id]),
+          setupDone: repos.length > 0 && (repos.some(r => linkHas(r)) || ledger.tokens.some(t => repos.some(r => sameRepo(r, t.repo)) && t.role === 'owner-rw' && secrets[t.id])),
         };
       }),
     };
   }
   function statusMd() {
     const o = statusObj();
-    const L = ['# キー・ターミナルの登録状況', '', `- ターミナル：${o.terminal}`, `- 作った日時：${o.updated}${o.device ? `（${o.device}）` : ''}`, '- トークンやキーの値は入っていない。値を会話で尋ねないこと', ''];
+    const L = ['# キー・ターミナルの登録状況', '', `- ターミナル：${o.terminal}`, `- 作った日時：${o.updated}${o.device ? `（${o.device}）` : ''}`, '- トークンやキーの値は入っていない。値を会話で尋ねないこと', `- GitHub 連携：${o.githubLink ? `${o.githubLink.login} と連携済み` : 'なし'}`, ''];
     o.apps.forEach(a => {
       L.push(`## ${a.name}（${a.app}）`, `- 公開ページ：${a.page}`, `- セットアップ：${a.setupDone ? '完了' : '未完了'}`);
       if (!a.dataRepos.length) L.push('- データのリポジトリ：未登録');
       a.dataRepos.forEach(r => {
         L.push(`- データのリポジトリ：${r.repo}（${r.url}）`);
+        if (r.linked) L.push('  - GitHub 連携：使える');
         if (!r.tokens.length) L.push('  - トークン：未登録');
         r.tokens.forEach(t => L.push(`  - トークン（${t.role}・${t.permission}）：${t.registered ? '登録済み' : '値がない'}・期限 ${t.expires}${t.daysLeft != null ? `（あと${t.daysLeft}日）` : ''}`));
       });
@@ -636,6 +810,7 @@
     const repos = ledger.repos.filter(r => r.app === a.id).map(r => r.repo);
     if (!repos.length) return { k: 'none', label: 'まだ', repos };
     const tok = ledger.tokens.some(t => repos.some(r => sameRepo(r, t.repo)) && secrets[t.id]);
+    if (!tok && repos.some(r => linkHas(r))) return { k: 'ok', label: '連携で使える', repos };
     return tok ? { k: 'ok', label: 'トークン登録済み', repos } : { k: 'soon', label: 'リポジトリだけ登録済み', repos };
   }
   // GitHub のユーザー名：登録してあるリポジトリの持ち主から（いちばん多いもの）。無ければ ''
@@ -941,5 +1116,5 @@
   // 送る途中で、発行の画面などへ行って戻ってタブが読み込み直されたら、同じ送り先の続きから
   let resumeSend = '';
   try { resumeSend = location.hash ? '' : sessionStorage.getItem(SEND_SS) || ''; } catch (e) { /* なくてよい */ }
-  if (resumeSend) enterSend(resumeSend); else route();
+  if (resumeSend) enterSend(resumeSend); else if (!linkReturn()) route();
 })();

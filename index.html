@@ -3,7 +3,7 @@
 <head>
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self'; style-src 'self'; img-src 'self' data:; connect-src https://api.github.com wss://game-relay.game-relay-worker.workers.dev; base-uri 'none'; form-action 'none'">
+<meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self'; style-src 'self'; img-src 'self' data:; connect-src https://api.github.com https://game-relay.game-relay-worker.workers.dev wss://game-relay.game-relay-worker.workers.dev; base-uri 'none'; form-action 'none'">
 <meta name="referrer" content="no-referrer">
 <title>キー・ターミナル - アプリのトークンとキーを1か所で</title>
 <meta name="description" content="本当にあった怖いスープ・ドライブワイプ・Stock Defenders などで使う、データのリポジトリ・GitHub トークン・API キーを1か所で登録し、期限を確認でき、端末の間で暗号にして受け渡すページ。">
@@ -41,6 +41,11 @@
       <p class="note">ここに登録してあるキーは、アプリに別のキーが保存されていても、ここの1本にそろえます。そのとき書き換わるのは、アプリに保存してあるキーのほうです。</p>
       <div id="legacy-list"></div>
     </div>
+    <div id="link-status" class="card">
+      <h2>GitHub 連携</h2>
+      <p id="ls-text"></p>
+      <button id="ls-go" class="small"></button>
+    </div>
     <h2>アプリごとの状況</h2>
     <div id="app-cards"></div>
     <h2>期限の一覧</h2>
@@ -66,6 +71,30 @@
         </label>
       </div>
       <p id="su-app-note" class="note"></p>
+    </div>
+
+    <div id="su-link" class="card">
+      <h2>GitHub と連携する</h2>
+      <p>連携すると、トークンを発行して貼らなくても、アプリの記録をあなたのリポジトリに保存できます。連携が届くのは、あなたが選んだリポジトリだけです。</p>
+      <div id="lk-off">
+        <button id="lk-start" class="primary">GitHub と連携する</button>
+      </div>
+      <div id="lk-wait" class="hidden">
+        <ol>
+          <li><a id="lk-open" target="_blank" rel="noopener">GitHub のコード入力画面</a>を開きます。ほかの端末で開くときは、下の QR を読み取ってください。</li>
+          <li>次のコードを入れて、「Continue」と「Authorize」を押します。</li>
+        </ol>
+        <p id="lk-code" class="code-big"></p>
+        <div class="row"><button id="lk-copy" class="small">コードをコピー</button><button id="lk-cancel" class="small">やめる</button></div>
+        <div id="lk-qr" class="qr"></div>
+        <p class="note">GitHub で承認すると、この画面は自動で次へ進みます。</p>
+      </div>
+      <div id="lk-on" class="hidden">
+        <p id="lk-who"></p>
+        <div id="lk-app"></div>
+        <button id="lk-drop" class="small">連携をやめる</button>
+      </div>
+      <p class="note">連携を使わないときや、友達に渡すトークンを登録するときは、下の「1. データを置くリポジトリ」と「2. トークン」で登録してください。</p>
     </div>
 
     <div id="su-github" class="card">

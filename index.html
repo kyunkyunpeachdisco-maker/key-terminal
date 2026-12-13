@@ -43,8 +43,24 @@
     </div>
     <div id="link-status" class="card">
       <h2>GitHub 連携</h2>
+      <p>連携すると、トークンを発行して貼らなくても、アプリの記録をあなたのリポジトリに保存できます。連携はこの端末で1回だけで、全部のアプリで使えます。連携が届くのは、あなたが選んだリポジトリだけです。</p>
       <p id="ls-text"></p>
-      <button id="ls-go" class="small"></button>
+      <div id="lk-off">
+        <button id="lk-start" class="primary">GitHub と連携する</button>
+      </div>
+      <div id="lk-wait" class="hidden">
+        <ol>
+          <li><a id="lk-open" target="_blank" rel="noopener">GitHub のコード入力画面</a>を開きます。ほかの端末で開くときは、下の QR を読み取ってください。</li>
+          <li>次のコードを入れて、「Continue」と「Authorize」を押します。</li>
+        </ol>
+        <p id="lk-code" class="code-big"></p>
+        <div class="row"><button id="lk-copy" class="small">コードをコピー</button><button id="lk-cancel" class="small">やめる</button></div>
+        <div id="lk-qr" class="qr"></div>
+        <p class="note">GitHub で承認すると、この画面は自動で次へ進みます。</p>
+      </div>
+      <div id="lk-on" class="hidden">
+        <button id="lk-drop" class="small">連携をやめる</button>
+      </div>
     </div>
     <h2>アプリごとの状況</h2>
     <div id="app-cards"></div>
@@ -74,27 +90,9 @@
     </div>
 
     <div id="su-link" class="card">
-      <h2>GitHub と連携する</h2>
-      <p>連携すると、トークンを発行して貼らなくても、アプリの記録をあなたのリポジトリに保存できます。連携が届くのは、あなたが選んだリポジトリだけです。</p>
-      <div id="lk-off">
-        <button id="lk-start" class="primary">GitHub と連携する</button>
-      </div>
-      <div id="lk-wait" class="hidden">
-        <ol>
-          <li><a id="lk-open" target="_blank" rel="noopener">GitHub のコード入力画面</a>を開きます。ほかの端末で開くときは、下の QR を読み取ってください。</li>
-          <li>次のコードを入れて、「Continue」と「Authorize」を押します。</li>
-        </ol>
-        <p id="lk-code" class="code-big"></p>
-        <div class="row"><button id="lk-copy" class="small">コードをコピー</button><button id="lk-cancel" class="small">やめる</button></div>
-        <div id="lk-qr" class="qr"></div>
-        <p class="note">GitHub で承認すると、この画面は自動で次へ進みます。</p>
-      </div>
-      <div id="lk-on" class="hidden">
-        <p id="lk-who"></p>
-        <div id="lk-app"></div>
-        <button id="lk-drop" class="small">連携をやめる</button>
-      </div>
-      <p class="note">連携を使わないときや、友達に渡すトークンを登録するときは、下の「1. データを置くリポジトリ」と「2. トークン」で登録してください。</p>
+      <h2>保存先（GitHub 連携）</h2>
+      <div id="lk-app"></div>
+      <p id="su-link-note" class="note">連携を使わないときや、友達に渡すトークンを登録するときは、下の「1. データを置くリポジトリ」と「2. トークン」で登録してください。</p>
     </div>
 
     <div id="su-github" class="card">

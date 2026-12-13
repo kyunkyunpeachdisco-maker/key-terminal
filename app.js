@@ -6,7 +6,7 @@
  */
 (function () {
   'use strict';
-  const APP_VERSION = 'master-ea3554e';
+  const APP_VERSION = 'master-874ee36';
   const { age, qrcode, sealBox } = window.KTVendor;
   const $ = id => document.getElementById(id);
   const el = (tag, cls, text) => { const e = document.createElement(tag); if (cls) e.className = cls; if (text != null) e.textContent = text; return e; };
@@ -246,8 +246,7 @@
   }
   function renderStatus() {
     renderLegacy();
-    $('ls-text').textContent = linkOn() ? `GitHub の ${ledger.link.login} と連携しています。連携で使えるリポジトリは ${linkRepos().length} 件です。` : 'GitHub とは、まだ連携していません。連携すると、トークンを発行して貼らなくても、アプリが記録を保存できます。';
-    $('ls-go').textContent = linkOn() ? '連携の設定を開く' : 'GitHub と連携する';
+    $('ls-text').textContent = linkOn() ? `GitHub の ${ledger.link.login} と連携しています。連携で使えるリポジトリは ${linkRepos().length} 件です。` : 'GitHub とは、まだ連携していません。';
     const box = $('app-cards'); box.textContent = '';
     const gone = RETIRED.filter(a => ledger.repos.some(r => r.app === a.id)).map(a => ({ ...a, retired: true, services: [] }));
     [...APPS, ...gone].forEach(a => {
@@ -453,7 +452,7 @@
     $('su-key-note').textContent = s.note;
     $('su-key').placeholder = s.ph;
   }
-  $('su-app').onchange = setupFill;
+  $('su-app').onchange = () => { tokOpen = false; setupFill(); };
   $('su-role').onchange = roleFill;
   $('su-repo').addEventListener('input', roleFill); // リポジトリの持ち主を、発行画面のリンクに入れ直す（#19）
   $('su-service').onchange = keyFill;
@@ -504,9 +503,10 @@
     return '';
   }
   function openSetup({ app, role, service, back, secret } = {}) {
+    tokOpen = false;
     if (app !== undefined && [...$('su-app').options].some(o => o.value === app)) $('su-app').value = app;
     setupFill();
-    if (role && [...$('su-role').options].some(o => o.value === role)) { $('su-role').value = role; roleFill(); }
+    if (role && [...$('su-role').options].some(o => o.value === role)) { $('su-role').value = role; roleFill(); if (role === 'friend-ro') { tokOpen = true; renderLink(); } }
     if (service && SERVICES[service]) { $('su-service').value = service; keyFill(); }
     backUrl = back ? safeBack(back) : '';
     if (backUrl) $('su-back-link').href = backUrl;
@@ -630,6 +630,8 @@
       return false;
     }
   }
+  let tokOpen = false;   // 連携で足りるアプリでも、トークンの欄（1・2）を開いたか
+  let lkFrom = false;   // 「登録する」タブから連携を始めたか（連携できたら、そのアプリの欄へ戻す）
   let lkRun = 0;   // 進んでいる連携の番号。やめる・やり直すときに、古い待ちを止める
   function lkWait(on) { $('lk-wait').classList.toggle('hidden', !on); renderLink(); }
   async function startLink() {
@@ -640,7 +642,7 @@
     $('lk-start').disabled = false;
     if (run !== lkRun) return;
     const j = res ? res.j : {};
-    if (res && res.status === 503 && j.error === 'not_configured') { notice('連携の準備が、まだできていません。今は、下の「2. トークン」で登録してください。', true); return; }
+    if (res && res.status === 503 && j.error === 'not_configured') { notice('連携の準備が、まだできていません。今は、「登録する」タブの「2. トークン」で登録してください。', true); return; }
     const user = String(j.user_code || ''), dev = String(j.device_code || '');
     if (!res || res.status !== 200 || !/^[A-Z0-9-]{4,20}$/.test(user) || !/^[A-Za-z0-9_-]{1,200}$/.test(dev)) { notice('GitHub との連携を始められませんでした。通信を確かめて、もう一度押してください。', true); return; }
     const uri = ghUrlOk(j.verification_uri) || 'https://github.com/login/device';
@@ -651,6 +653,7 @@
     const qr = $('lk-qr'); qr.textContent = '';
     try { const q = qrcode(0, 'L'); q.addData(uri); q.make(); const img = el('img'); img.alt = 'GitHub のコード入力画面を開く QR'; img.src = q.createDataURL(4, 4); qr.appendChild(img); } catch (e) { /* QR にできなくても、リンクで開ける */ }
     lkWait(true);
+    $('link-status').scrollIntoView({ block: 'start' });
     while (run === lkRun) {
       await wait(every);
       if (run !== lkRun) return;
@@ -682,6 +685,7 @@
     await refreshLinkRepos();
     notice(`GitHub の ${login} と連携しました。`);
     renderLink(); renderStatus();
+    if (lkFrom) { lkFrom = false; show('setup'); renderLink(); $('su-link').scrollIntoView({ block: 'start' }); }   // 「登録する」から来たときは、そのアプリの保存先の欄へ戻す
   }
   function dropLink() { delete ledger.link; delete ledger.linkRepos; delete secrets.link; save(); }
   // 保存先を選ぶ画面（GitHub）から戻ったとき、どのアプリの登録の途中だったかを覚えておく（同じタブで開くので sessionStorage が残る）
@@ -694,11 +698,31 @@
     $('lk-off').classList.toggle('hidden', on || waiting);
     $('lk-on').classList.toggle('hidden', !on);
     const box = $('lk-app'); box.textContent = '';
-    if (!on) return;
-    $('lk-who').textContent = `GitHub の ${ledger.link.login} と連携しています。`;
+    const cur = appById($('su-app').value), mineL = on && cur && linkRepoOf(cur);
+    // 連携で保存先に書き込めるアプリは、トークンの欄（1・2）を畳む。連携を使わないとき・友達用のトークンを作るときだけ開く
+    const fold = !!(mineL && mineL.push) && !tokOpen && $('su-role').value !== 'friend-ro';
+    $('su-github').classList.toggle('hidden', fold);
+    $('su-link-note').classList.toggle('hidden', fold);
+    if (!on) {
+      // 連携は端末に1つで、全部のアプリで使う。始めるのは「状況」タブ
+      box.appendChild(el('p', '', 'GitHub とは、まだ連携していません。連携は「状況」タブで、全部のアプリに共通で1回だけします。'));
+      const go = el('button', 'small', '「状況」タブで連携する');
+      go.onclick = () => { lkFrom = true; show('status'); $('link-status').scrollIntoView({ block: 'start' }); };
+      box.appendChild(go);
+      return;
+    }
     const a = appById($('su-app').value); if (!a) return;
     const l = linkRepoOf(a);
-    if (l) { box.appendChild(el('p', '', `${a.name} の保存先（${l.repo}）を、連携で${l.push ? '読み書き' : '読むだけ'}できます。トークンを登録する必要はありません。`)); return; }
+    if (l) {
+      box.appendChild(el('p', '', `${a.name} の保存先（${l.repo}）を、連携で${l.push ? '読み書き' : '読むだけ'}できます。トークンを登録する必要はありません。`));
+      if (fold) {
+        box.appendChild(el('p', 'note', a.invite ? '友達に渡すトークンや招待リンクを作るときは、下のボタンでトークンの欄を開いてください。' : '連携を使わずにトークンで登録するときは、下のボタンでトークンの欄を開いてください。'));
+        const op = el('button', 'small', 'トークンの欄を開く');
+        op.onclick = () => { tokOpen = true; renderLink(); $('su-github').scrollIntoView({ block: 'start' }); };
+        box.appendChild(op);
+      }
+      return;
+    }
     box.appendChild(el('p', '', `${a.name} の保存先は、まだ連携で使えません。次の順に進めてください。`));
     const ol = el('ol');
     const li1 = el('li'), a1 = el('a', '', '保存先のリポジトリの作成画面');
@@ -715,8 +739,7 @@
     box.appendChild(el('p', 'note', 'この画面に戻ってこなかったときは、［選んだリポジトリを読み直す］を押してください。'));
   }
   $('lk-start').onclick = startLink;
-  $('ls-go').onclick = () => { openSetup({}); $('su-link').scrollIntoView(); };
-  $('lk-cancel').onclick = () => { lkRun++; lkWait(false); };
+  $('lk-cancel').onclick = () => { lkRun++; lkFrom = false; lkWait(false); };
   $('lk-copy').onclick = () => copy($('lk-code').textContent);
   $('lk-drop').onclick = async () => {
     if (!await ask('この端末の GitHub 連携をやめますか？\nGitHub 側の許可は残ります。完全にやめるときは、GitHub の設定の「Applications」で外してください。', '連携をやめる', 'このままにする')) return;
@@ -738,9 +761,9 @@
   function renderSecret() {
     const keys = [...new Set(ledger.keys.filter(k => secrets[k.id] && SERVICES[k.service]).map(k => k.service))];
     const repos = linkRepos().filter(l => l.push);
-    const need = !linkOn() ? '先に、上の「GitHub と連携する」で連携してください。Secret は、連携で書き込めるリポジトリに登録します。'
+    const need = !linkOn() ? '先に、「状況」タブの「GitHub 連携」で連携してください。Secret は、連携で書き込めるリポジトリに登録します。'
       : !keys.length ? '先に、上の「API キー」でキーを登録してください。'
-      : !repos.length ? '連携で書き込めるリポジトリがありません。上の「GitHub と連携する」で、保存先のリポジトリを選んでください。' : '';
+      : !repos.length ? '連携で書き込めるリポジトリがありません。上の「保存先（GitHub 連携）」で、保存先のリポジトリを選んでください。' : '';
     $('sc-need').textContent = need;
     $('sc-need').classList.toggle('hidden', !need);
     $('sc-form').classList.toggle('hidden', !!need);
@@ -805,7 +828,7 @@
     let r = {};
     try { r = JSON.parse(sessionStorage.getItem(LINK_RETURN) || '{}') || {}; sessionStorage.removeItem(LINK_RETURN); } catch (e) { r = {}; }
     openSetup({ app: typeof r.app === 'string' ? r.app : undefined, back: typeof r.back === 'string' ? r.back : '' });
-    if (!linkOn()) { notice('先に［GitHub と連携する］を押して、連携してください。'); return true; }
+    if (!linkOn()) { notice('先に、「状況」タブの［GitHub と連携する］で連携してください。'); return true; }
     refreshLinkRepos().then(ok => {
       renderLink(); renderStatus();
       const a = appById($('su-app').value);

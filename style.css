@@ -6,13 +6,29 @@
 html, body { margin: 0; }
 body { font-family: system-ui, -apple-system, "Hiragino Sans", "Noto Sans JP", sans-serif; background: var(--bg); color: var(--ink); line-height: 1.6; min-height: 100dvh; }
 header { position: sticky; top: 0; z-index: 5; background: var(--c); color: #fff; padding: 10px 14px 0; }
-header h1 { margin: 0 0 6px; font-size: 18px; }
+header h1 { font-size: 18px; }
 /* 欄へスクロールしたとき、固定の見出し（header）に隠れないよう、その高さ分を空ける。--head は app.js が実際の高さを入れる */
 .card { scroll-margin-top: calc(var(--head, 90px) + 8px); }
-#tabs { display: flex; gap: 4px; overflow-x: auto; scrollbar-width: none; -webkit-overflow-scrolling: touch; }
-#tabs::-webkit-scrollbar { display: none; }
-#tabs button { flex: none; background: transparent; color: #fff; border: 0; border-bottom: 3px solid transparent; padding: 6px 8px; margin-right: 0; font-size: 14px; cursor: pointer; }   /* 4つのタブが375幅で1行に収まるように、字と左右の余白を少し詰める */
-#tabs button.on { border-bottom-color: #fff; font-weight: bold; }
+/* 頭（2026-12-13 の第4弾）：左に名前、右に［メニュー］。メニューは頭のすぐ下に重ねて開く */
+header { padding: 8px 14px; }
+header .bar { display: flex; justify-content: space-between; align-items: center; gap: 8px; }
+header h1 { margin: 0; }
+#menu-btn { margin: 0; background: transparent; color: #fff; border-color: rgba(255,255,255,.7); }
+#menu { position: absolute; top: 100%; left: 0; right: 0; background: var(--card); color: var(--ink); border-bottom: 1px solid var(--line); box-shadow: 0 6px 16px rgba(0,0,0,.18); padding: 4px 0; }
+#menu button { display: block; width: 100%; text-align: left; margin: 0; border: 0; border-radius: 0; border-left: 4px solid transparent; background: transparent; color: var(--ink); padding: 10px 14px; }
+#menu button + button { border-top: 1px solid var(--line); }
+#menu button.on { border-left-color: var(--c); background: var(--bg); }
+#menu .name { display: block; font-weight: bold; font-size: 16px; }
+#menu .here { margin-left: 8px; font-size: 12px; font-weight: normal; color: var(--c); border: 1px solid var(--c); border-radius: 10px; padding: 0 6px; }
+#menu .desc { display: block; font-size: 13px; color: var(--sub); }
+/* アプリの設定画面の行（押すと項目の画面へ） */
+.rows { margin: 12px 0; }
+.rows button { display: flex; align-items: center; gap: 8px; width: 100%; text-align: left; margin: 0 0 8px; padding: 12px 14px; border-radius: 10px; scroll-margin-top: calc(var(--head, 60px) + 8px); }
+.rows .row-text { flex: 1; min-width: 0; }
+.rows .row-text b { display: block; font-size: 16px; }
+.rows .row-state { display: block; font-size: 13px; color: var(--sub); overflow-wrap: anywhere; }
+.rows .row-go { flex: none; font-size: 20px; color: var(--sub); }
+#view-item > h2 { margin: 8px 0 0; }
 main { max-width: 760px; margin: 0 auto; padding: 12px 14px 60px; }
 h2 { font-size: 17px; margin: 18px 0 8px; }
 .card h2:first-child { margin-top: 0; }
@@ -39,7 +55,7 @@ button:disabled { opacity: .5; cursor: default; }
 .row input { margin-top: 0; }
 .note { color: var(--sub); font-size: 13px; }
 .warn { color: var(--warn); font-size: 14px; }
-.notice { white-space: pre-wrap; position: sticky; top: 76px; z-index: 4; background: var(--card); border: 2px solid var(--c); border-radius: 10px; padding: 10px 12px; margin: 0 0 8px; }
+.notice { white-space: pre-wrap; position: sticky; top: calc(var(--head, 52px) + 6px); z-index: 4; background: var(--card); border: 2px solid var(--c); border-radius: 10px; padding: 10px 12px; margin: 0 0 8px; }
 .notice.err { border-color: var(--warn); }
 code { background: var(--bg); padding: 1px 5px; border-radius: 4px; font-size: 13px; word-break: break-all; }
 a { color: var(--c); }
@@ -71,7 +87,6 @@ td.num { text-align: right; white-space: nowrap; }
 @media (max-width: 680px) {
   main { padding: 8px 10px 60px; }
   .card { padding: 12px; }
-  .notice { top: 70px; }
 }
 details.card > summary { cursor: pointer; font-weight: bold; font-size: 15px; }
 details.card[open] > summary { margin-bottom: 8px; }

@@ -6,7 +6,7 @@
  */
 (function () {
   'use strict';
-  const APP_VERSION = 'master-9ee61e8';
+  const APP_VERSION = 'master-428cdf1';
   const { age, qrcode, sealBox } = window.KTVendor;
   const $ = id => document.getElementById(id);
   const el = (tag, cls, text) => { const e = document.createElement(tag); if (cls) e.className = cls; if (text != null) e.textContent = text; return e; };
@@ -20,12 +20,12 @@
   const SERVICES = {
     gemini: { name: 'Gemini（Google）', url: 'https://aistudio.google.com/apikey', note: '無料枠あり（カード登録不要）。', ph: 'AIza…' },
     groq: { name: 'Groq', url: 'https://console.groq.com/keys', note: '無料枠あり。', ph: 'gsk_…' },
-    anthropic: { name: 'Claude（Anthropic）', url: 'https://console.anthropic.com/settings/keys', note: '従量課金（無料枠なし）。', ph: 'sk-ant-…' },
-    openai: { name: 'OpenAI', url: 'https://platform.openai.com/api-keys', note: '従量課金。', ph: 'sk-…' },
-    openrouter: { name: 'OpenRouter', url: 'https://openrouter.ai/keys', note: '複数のモデルを1つのキーで使えます。', ph: 'sk-or-…' },
     youtube: { name: 'YouTube Data API', url: 'https://console.cloud.google.com/apis/credentials', note: 'Google Cloud の「認証情報」で API キーを作り、YouTube Data API v3 を有効にします。', ph: 'AIza…' },
     gtts: { name: '読み上げ（Google Cloud Text-to-Speech）', url: 'https://console.cloud.google.com/apis/credentials', note: 'Google Cloud の「認証情報」で API キーを作り、Text-to-Speech API を有効にします。', ph: 'AIza…' },
   };
+  // 登録できるサービスから外したもの（2026-12-13。対象のアプリが使わない）。前に登録したキーは「登録してあるもの」に出して消せるようにし、送る・書き出しには入れない
+  const REMOVED = { anthropic: 'Claude（Anthropic）', openai: 'OpenAI', openrouter: 'OpenRouter' };
+  const svcName = s => SERVICES[s] ? SERVICES[s].name : REMOVED[s] || s;
   // legacy：アプリが自分で保存している場所（取り込み用）
   const APPS = [
     { id: 'honkowa-soup', name: '本当にあった怖いスープ', path: 'honkowa-soup/', repoName: 'honkowa-soup-data',
@@ -35,11 +35,11 @@
       // 友達への招待リンク（読むだけ）。アプリの #i= の受け口と同じ形（{ r: リポジトリ, t: トークン, n: 名前 }）で作る
       invite: { hash: 'i', what: '問題集', nameLabel: '問題集の名前（友達の画面に出ます）',
                 warn: '招待リンクを知っている人は誰でも、問題集（答えを含む）を読めます。渡すのをやめたいときは、GitHub でこのトークンを削除してください（リンクが使えなくなります）。トークンの期限が切れたときも、リンクは使えなくなります。',
-                collab: '問題を追加できる招待は、本当にあった怖いスープの中で作ります。GitHub でリポジトリの共同編集者に招待した友達が使うので、リンクにトークンは入りません。' },
+                collab: '問題を追加できる招待は、本当にあった怖いスープの中で作ります。共同編集者に招待した友達は、自分の GitHub アカウントで問題を追加します。' },
       // キーごとの使い道（#18）。need：必須か任意か（いつ要るか）
       keyUse: { gemini: { need: 'AI が審判のとき（AI と遊ぶとき）は必須', what: 'AI の審判に使います。' },
                 groq: { need: '任意', what: 'Gemini の回数が足りないときの予備に使います。' } },
-      keyNone: '人どうしで遊ぶ（誰か1人が出題者になる）なら、API キーは要りません。',
+      keyNone: '人どうしで遊ぶ（誰か1人が出題者になる）ときは、API キーを登録しなくても遊べます。',
       legacy: { repo: 'honkowa-soup-data-repo', token: 'honkowa-soup-github-pat', keys: { gemini: 'honkowa-soup-gemini-api-key', groq: 'honkowa-soup-groq-api-key' } } },
     { id: 'drive-wipe', name: 'ドライブワイプ', path: 'drive-wipe/', repoName: 'drive-wipe-data',
       roles: { 'owner-rw': 'drive-wipe' }, services: ['gemini', 'youtube', 'gtts'],
@@ -57,7 +57,7 @@
       legacy: { repo: 'jtld-election-gh-repo', token: 'jtld-election-gh-pat', keys: {} } },
   ];
   const appById = id => APPS.find(a => a.id === id);
-  // 一覧から外したアプリ（#20）。この端末に前の登録が残っていれば、「キーとトークン」タブの「登録してあるもの」に「一覧から外したアプリ」として出し、消せるようにする（消すまでは残る）
+  // 一覧から外したアプリ（#20）。この端末に前の登録が残っていれば、「登録してあるもの」に「一覧から外したアプリ」として出し、消せるようにする（消すまでは残る）
   const RETIRED = [{ id: 'ohire', name: 'Ohire' }, { id: 'note-analyzer', name: 'note アナライザー' }];
   // GitHub 連携（GitHub App）。名前は 2026-12-11 に登録した App「key-terminal」（https://github.com/apps/key-terminal）
   const GH_APP_SLUG = 'key-terminal';
@@ -152,40 +152,51 @@
   }
 
   // ---- 画面の切り替え ----
-  // タブ（2026-12-13）：apps＝アプリの一覧（GitHub 連携とアプリごとのカード）／keys＝全部のアプリにまたがるもの／share＝ほかの端末へ移す
-  // app は、一覧から入るアプリの設定画面（#app=<アプリ id>）。タブには出さず、［アプリ］のタブを選んだ表示にする
-  // send は、受け取りのアドレスから開く専用の画面。タブには出さない（#37）
-  const VIEWS = ['apps', 'app', 'keys', 'share', 'about', 'send'];
+  // メニュー（2026-12-13 の第4弾でタブの帯をやめた）：apps＝アプリ（GitHub 連携とアプリごとのカード）／keys＝登録してあるもの／share＝端末の引っ越し・控え／about＝説明
+  // app は、アプリの設定画面（#app=<アプリ id>。項目の行を並べる）。item は、その項目の画面（#app=<アプリ id>&item=<項目>）。どちらもメニューでは「アプリ」を今ここにする
+  // send は、受け取りのアドレスから開く専用の画面。メニューは出さない（#37）
+  const VIEWS = ['apps', 'app', 'item', 'keys', 'share', 'about', 'send'];
   const OLD_VIEWS = { status: 'apps', setup: 'apps', transfer: 'share' };   // 前のタブの名前（#status など）で開かれたとき
+  const MENU_OF = { apps: 'apps', app: 'apps', item: 'apps', keys: 'keys', share: 'share', about: 'about' };
   let curApp = null;   // 設定画面で開いているアプリ
-  let scApp = null;    // Actions の Secret の欄を、どのアプリの設定画面に置いているか（null＝「キーとトークン」タブ）
+  let curItem = null;  // 開いている項目
+  let setupSvc = null; // app の無い #setup で頼まれたサービス（アプリのカードに「…を使います。」と出す）
+  function menuOpen(on) {
+    $('menu').classList.toggle('hidden', !on);
+    $('menu-btn').textContent = on ? '閉じる' : 'メニュー';
+    $('menu-btn').setAttribute('aria-expanded', String(on));
+  }
   function show(v) {
     VIEWS.forEach(x => $('view-' + x).classList.toggle('hidden', x !== v));
-    const tab = v === 'app' ? 'apps' : v;
-    document.querySelectorAll('#tabs button').forEach(b => b.classList.toggle('on', b.dataset.view === tab));
-    $('tabs').classList.toggle('hidden', v === 'send');   // 送る画面は、ほかのタブを見せずに、送ることだけにする
-    if (v === 'keys') toKeys();
-    if (v === 'apps' || v === 'keys' || v === 'app') renderStatus();
-    if (v === 'keys') renderAiApps(); // ほかのタブで登録したら、依頼文の一覧の状態を出し直す（#15）
+    const cur = MENU_OF[v];
+    document.querySelectorAll('#menu button').forEach(b => {
+      const on = b.dataset.view === cur;
+      b.classList.toggle('on', on); b.querySelector('.here').classList.toggle('hidden', !on);
+      if (on) b.setAttribute('aria-current', 'page'); else b.removeAttribute('aria-current');
+    });
+    $('menu-btn').classList.toggle('hidden', v === 'send');   // 送る画面は、ほかの画面を見せずに、送ることだけにする
+    menuOpen(false);
+    if (v === 'apps' || v === 'keys' || v === 'app' || v === 'item') renderStatus();
+    if (v === 'keys') renderAiApps(); // ほかの画面で登録したら、依頼文の一覧の状態を出し直す（#15）
     window.scrollTo(0, 0);
   }
-  // API キーと Secret のカードを、「キーとトークン」タブへ戻す（全サービス・連携で書き込めるリポジトリ全部）
-  function toKeys() {
-    scApp = null;
-    $('kt-slot-key').appendChild($('su-keys'));
-    $('kt-slot-secret').appendChild($('su-secret'));
-    $('su-secret').classList.remove('hidden');
-    keyMenu(null);
-  }
+  const setHash = (h, st) => history.replaceState(st === undefined ? history.state : st, '', location.pathname + location.search + h);
   // 固定の見出しの実際の高さを --head に入れる（scrollIntoView で欄の頭が見出しに隠れないように。style.css の .card）
   const headH = () => document.documentElement.style.setProperty('--head', document.querySelector('header').offsetHeight + 'px');
   headH(); window.addEventListener('resize', headH);
-  document.querySelectorAll('#tabs button').forEach(b => { b.onclick = () => {
-    if (location.hash.startsWith('#app=')) history.replaceState(null, '', location.pathname + location.search);   // 設定画面を閉じる
+  $('menu-btn').onclick = () => menuOpen($('menu').classList.contains('hidden'));
+  document.addEventListener('click', e => {
+    if ($('menu').classList.contains('hidden') || !(e.target instanceof Element)) return;
+    if (!e.target.closest('#menu') && !e.target.closest('#menu-btn')) menuOpen(false);
+  });
+  document.addEventListener('keydown', e => { if (e.key === 'Escape' && !$('menu').classList.contains('hidden')) { menuOpen(false); $('menu-btn').focus(); } });
+  document.querySelectorAll('#menu button').forEach(b => { b.onclick = () => {
+    if (location.hash.startsWith('#app=')) setHash('', null);   // 設定画面を閉じる
+    setupSvc = null; $('setup-msg').classList.add('hidden');
     show(b.dataset.view);
   }; });
 
-  // ---- 「アプリ」タブと「登録してあるもの」 ----
+  // ---- アプリと「登録してあるもの」 ----
   function readLegacy(k) {
     let v = lsGet(k);
     if (v == null) return '';
@@ -236,15 +247,15 @@
           n++;
         }
         save(); renderStatus();
-        const noRepo = f.newToken && !f.repo ? `${a.name}のトークンは、どのリポジトリのトークンか分からないので取り込みませんでした。下の「トークン（連携の代わりに使うとき）」で登録してください。` : '';
-        if (n) notice(`${a.name}の分を取り込みました。期限は分からないので「期限不明」になっています。分かれば、下の「登録してあるもの」の［書く］で日付を書いてください。` + (noRepo ? '\n' + noRepo : ''), !!noRepo);
+        const noRepo = f.newToken && !f.repo ? `${a.name}のトークンは、どのリポジトリのものか分からなかったので、取り込みを見送りました。${a.name}の設定の「トークン」で登録してください。` : '';
+        if (n) notice(`${a.name}の分を取り込みました。期限は分からないので「期限不明」になっています。分かれば、上の一覧の［書く］で日付を書いてください。` + (noRepo ? '\n' + noRepo : ''), !!noRepo);
         else if (noRepo) notice(noRepo, true);
       };
       row.appendChild(b);
       list.appendChild(row);
     });
     $('legacy').classList.toggle('hidden', !any);
-    $('legacy-notice').classList.toggle('hidden', !any);   // 「アプリ」タブには、見つかったことだけを知らせる
+    $('legacy-notice').classList.toggle('hidden', !any);   // 「アプリ」には、見つかったことだけを知らせる
   }
   $('legacy-open').onclick = () => { show('keys'); $('legacy').scrollIntoView({ block: 'start' }); };
   const roleLabel = ro => ROLES[ro] ? ROLES[ro].label : ro;
@@ -253,14 +264,15 @@
     const r = ledger.repos.find(x => sameRepo(x.repo, repo)), a = r && appById(r.app);
     return a && a.invite ? a : null;
   }
-  // 連携の様子（「アプリ」タブ）と、連携を前提にした文を出し直す
+  // 連携の様子（「アプリ」）と、連携を前提にした文を出し直す
   function renderStatus() {
     renderLegacy();
-    $('ls-text').textContent = linkOn() ? `GitHub の ${ledger.link.login} と連携しています。連携が届くリポジトリは ${linkRepos().length} 件です。` : 'GitHub とは、まだ連携していません。';
+    $('ls-text').textContent = linkOn() ? `GitHub の ${ledger.link.login} と連携しています。連携が届くリポジトリは ${linkRepos().length} 件です。` : 'GitHub と連携すると、アプリの記録をあなたのリポジトリに保存できます。下の［GitHub と連携する］から始めてください。';
     renderApps();
     renderExpiry();
     renderSecret();
     if (curApp && !$('view-app').classList.contains('hidden')) renderAppHead();
+    if (curApp && !$('view-item').classList.contains('hidden')) renderItem();
   }
   // そのアプリの、自分用のトークン（値があるもの）
   function ownTokenOf(a) {
@@ -276,15 +288,16 @@
     return { cls: 'none', text: '未連携' };
   }
   // 保存先の行と、トークンの期限切れの知らせ（一覧のカードと設定画面で共通）
-  function appRepoLines(a, box) {
+  //   expired：トークンの期限切れの知らせの文（カードと保存先の画面で、次にすることの言い方が違う）
+  function appRepoLines(a, box, expired) {
     const l = linkOn() ? linkRepoOf(a) : null, tok = ownTokenOf(a);
     const repo = l ? l.repo : (ledger.repos.find(r => r.app === a.id) || {}).repo;
     if (repo) box.appendChild(el('p', 'repo', `保存先：${repo}`));
-    if (!l && tok && stateOf(tok.expires).cls === 'bad') box.appendChild(el('p', 'warn', 'トークンの期限が切れています。「キーとトークン」タブの「登録してあるもの」で確かめてください。'));
+    if (!l && tok && stateOf(tok.expires).cls === 'bad') box.appendChild(el('p', 'warn', expired));
   }
-  // 「アプリ」タブ：アプリごとのカード（状態・保存先・API キーの数）と［設定を開く］。設定は、アプリの設定画面で
+  // 「アプリ」：アプリごとのカード（状態・保存先・API キーの数）と［設定を開く］。設定は、アプリの設定画面で
   function renderApps() {
-    $('apps-note').textContent = linkOn() ? 'アプリを選ぶと、そのアプリの保存先・API キー・Secret・招待リンクを設定できます。' : '上で連携してから、アプリを選んで保存先を設定してください。API キーは、連携していなくても登録できます。';
+    $('apps-note').textContent = linkOn() ? 'アプリを選ぶと、そのアプリの保存先・API キー・Secret・招待リンク・トークンを設定できます。' : '上で連携してから、アプリを選んで保存先を設定してください。API キーだけなら、連携しなくても、アプリを選んで登録できます。';
     const box = $('app-cards'); box.textContent = '';
     APPS.forEach(a => {
       const c = el('div', 'card app-card'); c.id = 'app-' + a.id;
@@ -292,33 +305,79 @@
       head.appendChild(el('b', '', a.name));
       head.appendChild(badge(appBadge(a)));
       c.appendChild(head);
-      appRepoLines(a, c);
+      appRepoLines(a, c, 'トークンの期限が切れています。［設定を開く］の「トークン」で入れ直してください。');
       // API キー：必須か任意かはアプリごとに書き方が違うので、登録した数で出す
       const n = a.services.length, m = a.services.filter(k => keyOf(k)).length;
-      c.appendChild(el('p', '', !n ? 'API キー：使いません。' : m === n ? 'API キー：全部登録しています。' : !m ? 'API キー：まだ登録していません。' : `API キー：${n}つのうち${m}つを登録しています。`));
+      c.appendChild(el('p', '', !n ? 'API キー：登録しなくても使えます。' : m === n ? 'API キー：全部登録しています。' : !m ? 'API キー：登録はこれからです。' : `API キー：${n}つのうち${m}つを登録しています。`));
+      if (setupSvc && a.services.includes(setupSvc)) c.appendChild(el('p', '', `${svcName(setupSvc)}を使います。`));
       const ob = el('button', 'small', '設定を開く');
-      ob.onclick = () => { history.pushState({ fromList: true }, '', location.pathname + location.search + '#app=' + a.id); openApp(a.id, 'store'); };
+      ob.onclick = () => { history.pushState({ fromList: true }, '', location.pathname + location.search + appHash(a)); openApp(a.id); };
       c.appendChild(ob);
       box.appendChild(c);
     });
   }
-  // アプリの設定画面の、見出し・状態・保存先（連携に入っているか、加える手順）を出す
+  // アプリの設定画面の項目（そのアプリにあるものだけを、この順に並べる）
+  const ITEMS = { store: '保存先', key: 'API キー', secret: 'Actions の Secret', invite: '招待リンク', token: 'トークン' };
+  const ITEM_CARD = { store: 'ap-store', key: 'su-keys', secret: 'su-secret', invite: 'su-invite', token: 'su-token' };
+  const rowsOf = a => ['store', ...(a.services.length ? ['key', 'secret'] : []), ...(a.invite ? ['invite'] : []), 'token'];
+  const appHash = (a, it) => '#app=' + a.id + (it ? '&item=' + it : '');
+  const expText = e => e === 'none' ? 'なし' : e || '不明';
+  // 行の2段目に出す、今の状態の1行
+  function rowState(a, it) {
+    const on = linkOn(), l = on ? linkRepoOf(a) : null, tok = ownTokenOf(a);
+    if (it === 'store') {
+      if (l) return l.push ? `${l.repo}に、連携で保存しています。` : `${l.repo}を、連携で読んでいます。保存するには、書き込みの許可が要ります。`;
+      if (tok) return stateOf(tok.expires).cls === 'bad' ? `${tok.repo}のトークンの期限が切れています。「トークン」で入れ直してください。` : `${tok.repo}に、トークンで保存しています。`;
+      return on ? '保存先を連携に加えると、保存できるようになります。' : 'GitHub と連携すると、ここで保存先を選べます。';
+    }
+    if (it === 'key') {
+      const n = a.services.length, m = a.services.filter(k => keyOf(k)).length;
+      const miss = a.services.filter(k => !keyOf(k) && ((a.keyUse || {})[k] || {}).need === '必須').map(k => svcName(k));
+      const need = miss.length ? `${miss.join('・')}を登録すると使えます。` : '';
+      if (m === n) return '全部登録しています。';
+      if (!m) return need || '登録はこれからです。';
+      return `${n}つのうち${m}つを登録しています。` + need;
+    }
+    if (it === 'secret') return l && l.push ? 'GitHub Actions でキーを使うときに登録します。' : '保存先を連携に加えると、登録できます。';
+    if (it === 'invite') {
+      const r = ivRepo(a), t = r && inviteToken(r);
+      if (!t) return '友達に渡すトークンを登録すると、リンクを作れます。';
+      return stateOf(t.expires).cls === 'bad' ? '友達に渡すトークンの期限が切れています。入れ直してください。' : '友達に渡すトークンを登録してあります。リンクを作れます。';
+    }
+    if (tok) return `自分用のトークンを登録しています（期限${expText(tok.expires)}）。`;
+    return l && l.push ? '連携で保存できるので、ふだんは登録しなくて大丈夫です。' : '連携を使わずに保存するときに登録します。';
+  }
+  // アプリの設定画面：見出し・バッジ・共有の説明と、項目の行
   function renderAppHead() {
     const a = curApp; if (!a) return;
     $('ap-title').textContent = `${a.name}の設定`;
-    $('ap-intro').textContent = `${a.name}に関わる設定を、ここにまとめています。GitHub 連携と API キーは、ほかのアプリと共有です。ここで登録したキーは、同じサービスを使うほかのアプリでも使えます。`;
+    $('ap-intro').textContent = 'GitHub 連携と API キーは、ほかのアプリと共有です。ここで登録したキーは、同じサービスを使うほかのアプリでも使えます。';
     const bd = $('ap-badge'); bd.textContent = ''; bd.appendChild(badge(appBadge(a)));
+    $('ap-nokey').classList.toggle('hidden', !!a.services.length);
+    const box = $('ap-rows'); box.textContent = '';
+    rowsOf(a).forEach(it => {
+      const b = el('button'); b.id = 'row-' + it;
+      const t = el('span', 'row-text');
+      t.append(el('b', '', ITEMS[it]), el('span', 'row-state', rowState(a, it)));
+      b.append(t, el('span', 'row-go', '›'));
+      b.onclick = () => { history.pushState({ fromRows: true }, '', location.pathname + location.search + appHash(a, it)); openItem(it); };
+      box.appendChild(b);
+    });
+  }
+  // 保存先の画面：連携に入っているか、加える手順
+  function renderStore() {
+    const a = curApp; if (!a) return;
     const box = $('ap-store-body'); box.textContent = '';
     const on = linkOn(), l = on ? linkRepoOf(a) : null;
-    appRepoLines(a, box);
+    appRepoLines(a, box, rowState(a, 'store'));
     if (!on) {
-      box.appendChild(el('p', '', '保存するには、先に GitHub と連携してください。連携は、アプリの一覧の上にある「GitHub 連携」でします。'));
+      box.appendChild(el('p', '', '保存するには、先に GitHub と連携してください。連携は、「アプリ」の画面の上の「GitHub 連携」でします。'));
       const go = el('button', 'small', 'GitHub 連携の欄へ');
-      go.onclick = () => { if (location.hash.startsWith('#app=')) history.replaceState(null, '', location.pathname + location.search); show('apps'); $('link-status').scrollIntoView({ block: 'start' }); };
+      go.onclick = () => { if (location.hash.startsWith('#app=')) setHash('', null); show('apps'); $('link-status').scrollIntoView({ block: 'start' }); };
       box.appendChild(go);
       return;
     }
-    if (l) { box.appendChild(el('p', '', l.push ? '連携で、記録や作品を保存できます。' : '連携で読めますが、書き込めません。')); return; }
+    if (l) { box.appendChild(el('p', '', l.push ? '連携で、記録や作品を保存できます。' : '連携で、このリポジトリを読めます。保存するには、このリポジトリに書き込める連携が要ります。')); return; }
     box.appendChild(el('p', '', '保存先を連携に加えるには、次の順に進めてください。'));
     const ol = el('ol');
     const li1 = el('li'), a1 = el('a', '', '保存先のリポジトリの作成画面');
@@ -334,73 +393,75 @@
     box.appendChild(re);
     box.appendChild(el('p', 'note', 'この画面に戻ってこなかったときは、［選んだリポジトリを読み直す］を押してください。'));
   }
-  // アプリの設定画面を開く。sec：store（保存先）／key（API キー）／secret（Actions の Secret）／invite（招待リンク）／token（トークン）
-  //   opt.service：API キーや Secret で選んでおくサービス、opt.secret：Secret の名前
-  function openApp(id, sec = 'store', opt = {}) {
-    const a = appById(id);
-    if (!a) { if (location.hash.startsWith('#app=')) history.replaceState(null, '', location.pathname + location.search); show('apps'); return; }
+  // アプリを選んだときの準備（API キーの欄・トークンの欄・招待リンクの欄を、そのアプリに合わせる）
+  function prepApp(a) {
+    if (curApp === a) return;
     curApp = a;
-    // API キーと Secret のカードを、この画面へ移す。キーを使わないアプリでは、Secret は出さない
-    $('ap-slot-key').appendChild($('su-keys'));
-    $('ap-slot-secret').appendChild($('su-secret'));
-    scApp = a;
-    $('su-secret').classList.toggle('hidden', !a.services.length);
     keyMenu(a);
-    if (opt.service && [...$('su-service').options].some(o => o.value === opt.service)) { $('su-service').value = opt.service; keyFill(); }
-    // 招待リンク（招待のあるアプリだけ）
-    if (a.invite && [...$('iv-app').options].some(o => o.value === a.id)) { $('iv-app').value = a.id; renderInvite(); }
-    else $('su-invite').classList.add('hidden');
-    // トークン（連携の代わり）。ふだんは畳んでおく
     $('su-app').value = a.id; setupFill();
-    $('su-token-friend').textContent = a.invite ? '友達に渡すトークンは、上の「招待リンク」で登録します。' : '';
-    $('su-token-friend').classList.toggle('hidden', !a.invite);
-    $('su-token').open = sec === 'token';
+    if (a.invite) $('iv-app').value = a.id;
+    const f = $('su-token-friend'); f.textContent = '';
+    if (a.invite) {
+      f.appendChild(el('p', '', '友達に渡すトークンは、「招待リンク」で登録します。'));
+      const b = el('button', 'small', '招待リンクを開く'); b.onclick = () => gotoItem('invite'); f.appendChild(b);
+    }
+    f.classList.toggle('hidden', !a.invite);
+  }
+  // アプリの設定画面（項目の行）を開く。from：項目の画面から戻ったとき、その行が見える位置にする
+  function openApp(id, from) {
+    const a = appById(id);
+    if (!a) { if (location.hash.startsWith('#app=')) setHash('', null); show('apps'); return; }
+    prepApp(a);
     showBack();
     show('app');
-    if (sec === 'secret') scPrefill(opt.service, opt.secret);
-    const target = { key: 'su-keys', secret: 'su-secret', invite: 'su-invite', token: 'su-token' }[sec];
-    if (target && !$(target).classList.contains('hidden')) $(target).scrollIntoView({ block: 'start' });
+    if (from && $('row-' + from)) $('row-' + from).scrollIntoView({ block: 'center' });
   }
+  // 項目の画面を開く（curApp のアプリの）。opt.service：API キーや Secret で選んでおくサービス、opt.secret：Secret の名前
+  function openItem(it, opt = {}) {
+    const a = curApp; if (!a) return;
+    if (!rowsOf(a).includes(it)) it = 'store';
+    curItem = it;
+    $('it-back').textContent = `‹ ${a.name}の設定に戻る`;
+    $('it-title').textContent = `${a.name}の${/^[A-Za-z]/.test(ITEMS[it]) ? ' ' : ''}${ITEMS[it]}`;
+    Object.entries(ITEM_CARD).forEach(([k, id]) => $(id).classList.toggle('hidden', k !== it));
+    if (it === 'invite') renderInvite();
+    showBack();
+    show('item');
+    if (it === 'key' && opt.service && [...$('su-service').options].some(o => o.value === opt.service)) { $('su-service').value = opt.service; keyFill(); }
+    if (it === 'secret') scPrefill(opt.service, opt.secret);
+  }
+  function renderItem() { renderStore(); if (curApp) keyMenu(curApp); }
+  // 同じアプリのほかの項目へ移る（未連携の案内のボタン）
+  function gotoItem(it) { if (!curApp) return; setHash(appHash(curApp, it)); openItem(it); }
+  $('it-back').onclick = () => {
+    const a = curApp, from = curItem; if (!a) return;
+    if (history.state && history.state.fromRows) history.back();
+    else { setHash(appHash(a), null); openApp(a.id, from); }
+  };
   // 設定画面から一覧へ戻る（一覧のそのアプリのカードの位置へ）
   function backToList() {
     const a = curApp;
-    if (location.hash.startsWith('#app=')) history.replaceState(null, '', location.pathname + location.search);
+    if (location.hash.startsWith('#app=')) setHash('', null);
     show('apps');
     if (a && $('app-' + a.id)) $('app-' + a.id).scrollIntoView({ block: 'start' });
   }
   $('ap-list').onclick = () => { if (history.state && history.state.fromList) history.back(); else backToList(); };
-  // API キーの欄を開く。app があれば、そのアプリの設定画面の API キー（使うサービスだけ。#18）。なければ「キーとトークン」タブ（全サービス）
+  // API キーの欄を、アプリのメニューとして出す（使うサービスだけ。#18）
   //   キーはサービスごとに1本で、どのアプリの設定で登録しても、同じサービスを使うアプリ全部で使える
-  function openKey(service, app) {
-    if (appById(app)) { history.replaceState(null, '', location.pathname + location.search + '#app=' + app); openApp(app, 'key', { service }); return; }
-    show('keys');
-    if (service && [...$('su-service').options].some(o => o.value === service)) { $('su-service').value = service; keyFill(); }
-    $('su-keys').scrollIntoView({ block: 'start' });
-  }
-  let keyApp = null;   // API キーの欄を、どのアプリのメニューとして開いているか（null＝全サービス）
+  let keyApp = null;
   function keyMenu(a) {
     keyApp = a || null;
-    const svc = $('su-service'), cur = svc.value, list = a ? a.services : Object.keys(SERVICES);
+    const svc = $('su-service'), cur = svc.value, list = a ? a.services : [];
     svc.textContent = '';
-    list.forEach(k => svc.appendChild(new Option(SERVICES[k].name + (a && a.keyUse && a.keyUse[k] ? `（${a.keyUse[k].need}）` : ''), k)));
+    list.forEach(k => svc.appendChild(new Option(SERVICES[k].name + (a.keyUse && a.keyUse[k] ? `（${a.keyUse[k].need}）` : ''), k)));
     if (list.includes(cur)) svc.value = cur;
-    $('su-keys-title').textContent = 'API キー';
-    $('su-keys-intro').textContent = a ? 'このアプリで使うキーだけを出しています。キーはサービスごとに1本の登録で、ほかのアプリと共有します。ここで登録したキーは、同じサービスを使うほかのアプリでも使えます。' : 'AI や読み上げを使うアプリは、サービスの API キーで動きます。キーはサービスごとに1本登録します。同じサービスを使うアプリは、全部その1本を使います。';
-    $('su-keys-intro').classList.toggle('hidden', !!a && !a.services.length);
     const box = $('su-key-app'); box.textContent = '';
-    if (a) {
-      if (!a.services.length) box.appendChild(el('p', '', 'このアプリは、API キーを使いません。'));
-      else {
-        box.appendChild(el('p', '', 'このアプリで使うキー：'));
-        const ul = el('ul', 'items');
-        a.services.forEach(k => { const u = (a.keyUse || {})[k] || {}; const li = el('li'); li.appendChild(el('span', 'what', `${SERVICES[k].name}：${u.need ? u.need + '。' : ''}${u.what || ''}${keyOf(k) ? '登録済みです。' : 'まだ登録していません。'}`)); ul.appendChild(li); });
-        box.appendChild(ul);
-        if (a.keyNone) box.appendChild(el('p', 'note', a.keyNone));
-      }
-    }
-    box.classList.toggle('hidden', !a);
-    $('su-key-form').classList.toggle('hidden', !!a && !a.services.length);
-    $('su-key-use').classList.toggle('hidden', !!a);
+    if (!list.length) return;
+    box.appendChild(el('p', '', 'このアプリで使うキー：'));
+    const ul = el('ul', 'items');
+    list.forEach(k => { const u = (a.keyUse || {})[k] || {}; const li = el('li'); li.appendChild(el('span', 'what', `${SERVICES[k].name}：${u.need ? u.need + '。' : ''}${u.what || ''}${keyOf(k) ? '登録済みです。' : '登録はこれからです。'}`)); ul.appendChild(li); });
+    box.appendChild(ul);
+    if (a.keyNone) box.appendChild(el('p', 'note', a.keyNone));
     keyFill();
   }
   // 「登録してあるもの」：トークン・キー・リポジトリの登録と期限。トークンは［確かめる］［消す］、リポジトリの登録は［消す］
@@ -408,11 +469,11 @@
     const appName = id => (appById(id) || RETIRED.find(x => x.id === id) || { name: id }).name;
     const rows = [
       ...ledger.tokens.map(t => ({ kind: 't', what: `${t.repo}（${roleLabel(t.role)}）`, exp: t.expires, has: !!secrets[t.id], ref: t })),
-      ...ledger.keys.map(k => ({ kind: 'k', what: `${SERVICES[k.service] ? SERVICES[k.service].name : k.service} のキー`, exp: k.expires, has: !!secrets[k.id], ref: k })),
+      ...ledger.keys.map(k => ({ kind: 'k', what: `${svcName(k.service)} のキー`, exp: k.expires, has: !!secrets[k.id], ref: k })),
     ];
     const box = $('expiry-list'); box.textContent = '';
     const notes = $('retired-notes'); notes.textContent = '';
-    if (!rows.length && !ledger.repos.length) { box.appendChild(el('p', 'note', 'まだ何も登録していません。')); return; }
+    if (!rows.length && !ledger.repos.length) { box.appendChild(el('p', 'note', '登録したトークンとキーが、ここに期限つきで並びます。')); return; }
     const key = r => r.exp === 'none' ? 1e9 : r.exp ? daysLeft(r.exp) : 1e8;
     rows.sort((a, b) => key(a) - key(b));
     const tb = el('table');
@@ -426,7 +487,15 @@
         const ia = t.role === 'friend-ro' && inviteAppOf(t.repo);
         if (ia) { const iv = el('button', 'small', '招待リンク'); iv.onclick = () => openInvite(ia.id); bs.appendChild(iv); }
         const del = el('button', 'small', '消す');
-        del.onclick = async () => { if (await ask(`このトークン（${t.repo}・${roleLabel(t.role)}）をこの端末の登録から消しますか？\nGitHub のトークン自体は消えません。`, '消す')) { removeToken(t.id); renderStatus(); } };
+        del.onclick = async () => { if (await ask(`このトークン（${t.repo}・${roleLabel(t.role)}）を、この端末の登録から消しますか？\n消えるのは、この端末の登録だけです。トークンを使えなくするには、GitHub の設定でも削除してください。`, '消す')) { removeToken(t.id); renderStatus(); } };
+        bs.appendChild(del); wd.appendChild(bs);
+      }
+      // 外したサービス（Claude・OpenAI・OpenRouter）のキー：対象のアプリは使わないので、消せるようにする
+      if (r.kind === 'k' && !SERVICES[r.ref.service]) {
+        const k = r.ref;
+        wd.appendChild(el('div', 'note', '対象のアプリが使うのをやめたキーです。要らなければ［消す］で消してください。'));
+        const bs = el('div', 'row'), del = el('button', 'small', '消す');
+        del.onclick = async () => { if (await ask(`${svcName(k.service)} のキーを、この端末の登録から消しますか？`, '消す')) { removeKey(k.id); renderStatus(); } };
         bs.appendChild(del); wd.appendChild(bs);
       }
       tr.appendChild(wd);
@@ -443,7 +512,7 @@
       wd.appendChild(el('div', 'what', `リポジトリ：${r.repo}（${appName(r.app)}${gone ? '・一覧から外したアプリ' : ''}）`));
       const d = el('button', 'small', '消す');
       d.onclick = async () => {
-        if (!await ask(`リポジトリ ${r.repo} の登録を消しますか？\nこのリポジトリのトークンの登録も消えます（GitHub のリポジトリとトークン自体は消えません）。`, '消す')) return;
+        if (!await ask(`リポジトリ ${r.repo} の登録を消しますか？\nこのリポジトリのトークンの登録も一緒に消えます。GitHub のリポジトリとトークンは、そのまま残ります。`, '消す')) return;
         ledger.tokens.filter(t => sameRepo(t.repo, r.repo)).forEach(t => removeToken(t.id));
         ledger.repos = ledger.repos.filter(x => x !== r); save(); renderStatus();
       };
@@ -515,7 +584,7 @@
     } catch (e) { notice('確かめられませんでした（通信できません）。', true); }
   }
 
-  // ---- キーとトークン：API キーと、連携の代わりに使うトークン（自分用） ----
+  // ---- アプリの設定の「API キー」と「トークン」（連携の代わりに使う、自分用のトークン） ----
   APPS.forEach(a => $('su-app').appendChild(new Option(a.name, a.id)));
   Object.entries(SERVICES).forEach(([k, s]) => $('su-service').appendChild(new Option(s.name, k)));
   APPS.filter(a => a.invite).forEach(a => $('iv-app').appendChild(new Option(a.name, a.id)));
@@ -557,14 +626,12 @@
     patFill(a, 'owner-rw', repoSlug($('su-repo').value), { name: 'su-pat-name', link: 'su-new-pat', perm: 'su-perm', access: 'su-access' });
     if (!$('su-token-exp').value) $('su-token-exp').value = addDays(90);
   }
-  // API キー：サービスを選ぶと、取得先と、このキーを使うアプリ（必須か任意か）を出す（#18）
+  // API キー：サービスを選ぶと、取得先と注意を出す（このアプリでの必須か任意かは、上のキーの一覧に出す。#18）
   function keyFill() {
     const k = $('su-service').value, s = SERVICES[k]; if (!s) return;
     $('su-key-url').href = s.url; $('su-key-url').textContent = s.url;
     $('su-key-note').textContent = s.note;
     $('su-key').placeholder = s.ph;
-    const users = APPS.filter(a => a.services.includes(k)).map(a => { const need = ((a.keyUse || {})[k] || {}).need; return need ? `${a.name}（${need}）` : a.name; });
-    $('su-key-use').textContent = users.length ? `このキーを使うアプリ：${users.join('、')}。` : 'このキーを使うアプリは、今はありません。';
   }
   $('su-app').onchange = setupFill;
   $('su-repo').addEventListener('input', roleFill); // リポジトリの持ち主を、発行画面のリンクに入れ直す（#19）
@@ -598,7 +665,7 @@
     const a = appById($('su-app').value), r = repoSlug($('su-repo').value);
     if (!r) { notice('先に「1. データを置くリポジトリ」を入れてください。', true); return; }
     if (!await saveToken(a, r, 'owner-rw', { value: 'su-token-value', exp: 'su-token-exp', noexp: 'su-token-noexp' })) return;
-    notice(`トークンを登録しました（${r}）。「キーとトークン」タブの「登録してあるもの」の［確かめる］で、使えるか確かめられます。`);
+    notice(`トークンを登録しました（${r}）。「登録してあるもの」の［確かめる］で、使えるか確かめられます。`);
     showBack();
   };
   $('su-save-key').onclick = async () => {
@@ -613,7 +680,7 @@
     if (keyApp) keyMenu(keyApp);
     showBack();
   };
-  // アプリから来たときの［アプリに戻る］（「アプリ」の一覧と設定画面、「キーとトークン」「ほかの端末へ」の各タブに置く）
+  // アプリから来たときの［アプリに戻る］（「アプリ」の一覧・設定画面・項目の画面、「登録してあるもの」「端末の引っ越し・控え」に置く）
   let backApp = null;   // 戻り先のアプリ（#setup に app が付いていたとき）。設定画面の［{アプリ名}に戻る］に使う
   function showBack() {
     document.querySelectorAll('.back-link').forEach(x => { if (backUrl) x.href = backUrl; });
@@ -629,30 +696,44 @@
     return '';
   }
   // アプリから来たアドレス（#setup?app&role&service&back&secret）を振り分ける
-  //   app があれば、そのアプリの設定画面の欄へ：友達用の role → 招待リンク／secret → Secret／service → API キー／role=owner-rw → トークン／app だけ → 保存先
-  //   app がなければ、「キーとトークン」タブの Secret か API キーの欄
+  //   app があれば、そのアプリの項目の画面へ：友達用の role → 招待リンク／secret → Secret／service → API キー／role=owner-rw → トークン／app だけ → 保存先
+  //   app がなければ、サービスから行き先を決める（下の setupNoApp）
   function openSetup({ app, role, service, back, secret } = {}) {
     backUrl = back ? safeBack(back) : '';
-    const a = app && appById(app);
+    let a = app && appById(app);
+    if (!a && !app) a = setupNoApp(service, secret);
     backApp = backUrl && a ? a : null;
     showBack();
-    if (a) {
-      let sec = 'store';
-      if ((role === 'friend-ro' || role === 'friend-rw') && a.invite) sec = 'invite';
-      else if (secret && a.services.length) sec = 'secret';
-      else if (service != null) sec = 'key';
-      else if (role === 'owner-rw') sec = 'token';
-      history.replaceState(null, '', location.pathname + location.search + '#app=' + a.id);
-      openApp(a.id, sec, { service, secret });
-      return;
+    if (!a) { show('apps'); return; }
+    let sec = 'store';
+    if ((role === 'friend-ro' || role === 'friend-rw') && a.invite) sec = 'invite';
+    else if (secret && a.services.length) sec = 'secret';
+    else if (service && a.services.includes(service)) sec = 'key';
+    else if (role) sec = 'token';
+    setHash(appHash(a, sec), null);
+    prepApp(a);
+    openItem(sec, { service, secret });
+  }
+  // app の無い #setup：開くアプリを返す（開くアプリが無ければ、「アプリ」の上に知らせを出して null）
+  //   1. 外したサービスか知らないサービス → 知らせ／2. back が、そのサービスを使う対象のアプリのページ → そのアプリ
+  //   3. back が無く、そのサービスを使うアプリが1つだけ → そのアプリ／4. ほか → 知らせと、カードに「使います」の1行
+  function setupNoApp(service, secret) {
+    setupSvc = '';
+    const m = $('setup-msg');
+    if (!service) return null;
+    if (!SERVICES[service]) {
+      m.textContent = `${svcName(service)}のキーは、それを使うアプリの画面で設定してください。キー・ターミナルで登録できるのは、Gemini・Groq・YouTube Data API・読み上げ（Google Cloud Text-to-Speech）のキーです。`;
+      m.classList.remove('hidden'); return null;
     }
-    if (secret) {
-      show('keys');
-      if (service && SERVICES[service]) { $('su-service').value = service; keyFill(); }
-      renderSecret(); scPrefill(service, secret); $('su-secret').scrollIntoView({ block: 'start' }); return;
-    }
-    if (service && SERVICES[service]) { openKey(service, null); return; }
-    show('apps');
+    const users = APPS.filter(x => x.services.includes(service));
+    if (backUrl) {
+      const bp = new URL(backUrl).pathname, hit = users.find(x => bp.startsWith('/' + x.path));
+      if (hit) return hit;
+    } else if (users.length === 1) return users[0];
+    setupSvc = service;
+    m.textContent = `${SERVICES[service].name}のキーは、使うアプリの設定で登録します。キーは共有なので、どのアプリで登録しても同じです。`;
+    m.classList.remove('hidden');
+    return null;
   }
 
   // ---- アプリの設定画面：友達への招待リンク（読むだけ） ----
@@ -661,8 +742,10 @@
   const ivApp = () => appById($('iv-app').value);
   const ivRepo = a => { const r = a && ledger.repos.find(x => x.app === a.id); return r ? r.repo : ''; };
   function openInvite(id) {
-    history.replaceState(null, '', location.pathname + location.search + '#app=' + id);
-    openApp(id, 'invite');
+    const a = appById(id); if (!a) return;
+    setHash(appHash(a, 'invite'));
+    prepApp(a);
+    openItem('invite');
   }
   function inviteToken(repo) { return ledger.tokens.find(t => sameRepo(t.repo, repo) && t.role === 'friend-ro' && secrets[t.id]); }
   function renderInvite() {
@@ -673,8 +756,12 @@
     if (!a) return;
     const r = ivRepo(a), t = r && inviteToken(r);
     $('iv-what').textContent = `${a.name}の${a.invite.what}を、読むだけで友達に渡すリンクを作ります。友達は、GitHub のアカウントがなくても使えます。`;
-    $('iv-norepo').textContent = '先に、上の「保存先」で、保存先を連携に加えてください。';
-    $('iv-norepo').classList.toggle('hidden', !!r);
+    const nr = $('iv-norepo'); nr.textContent = '';
+    if (!r) {
+      nr.appendChild(el('p', '', '招待リンクは、保存先のリポジトリから作ります。先に、保存先を連携に加えてください。'));
+      const b = el('button', 'small', '保存先を開く'); b.onclick = () => gotoItem('store'); nr.appendChild(b);
+    }
+    nr.classList.toggle('hidden', !!r);
     $('iv-steps').classList.toggle('hidden', !r);
     if (!r) return;
     patFill(a, 'friend-ro', r, { name: 'iv-pat-name', link: 'iv-new-pat', perm: 'iv-perm', access: 'iv-access' });
@@ -803,7 +890,7 @@
     $('lk-start').disabled = false;
     if (run !== lkRun) return;
     const j = res ? res.j : {};
-    if (res && res.status === 503 && j.error === 'not_configured') { notice('連携の準備が、まだできていません。今は、「アプリ」タブでアプリを選び、「トークン（連携の代わりに使うとき）」で登録してください。', true); return; }
+    if (res && res.status === 503 && j.error === 'not_configured') { notice('連携は、準備が整うと使えるようになります。それまでは、アプリを選び、その設定の「トークン」で登録してください。', true); return; }
     const user = String(j.user_code || ''), dev = String(j.device_code || '');
     if (!res || res.status !== 200 || !/^[A-Z0-9-]{4,20}$/.test(user) || !/^[A-Za-z0-9_-]{1,200}$/.test(dev)) { notice('GitHub との連携を始められませんでした。通信を確かめて、もう一度押してください。', true); return; }
     const uri = ghUrlOk(j.verification_uri) || 'https://github.com/login/device';
@@ -868,8 +955,7 @@
   // ---- Actions の Secret に登録する ----
   // 連携トークンでリポジトリの公開鍵を読み、キーをこの端末で暗号にしてから送る（GitHub の決まり：libsodium の sealed box）。
   // 要るのは GitHub App の「Secrets: Read and write」。値は画面・ログ・URL に出さない
-  const SECRET_NAMES = { gemini: 'GEMINI_API_KEY', groq: 'GROQ_API_KEY', anthropic: 'ANTHROPIC_API_KEY', openai: 'OPENAI_API_KEY',
-    openrouter: 'OPENROUTER_API_KEY', youtube: 'YOUTUBE_API_KEY', gtts: 'GOOGLE_TTS_API_KEY' };
+  const SECRET_NAMES = { gemini: 'GEMINI_API_KEY', groq: 'GROQ_API_KEY', youtube: 'YOUTUBE_API_KEY', gtts: 'GOOGLE_TTS_API_KEY' };
   const secretNameOk = n => /^[A-Z_][A-Z0-9_]{0,99}$/.test(n) && !/^GITHUB_/.test(n);
   const SC_PERM = 'キー・ターミナルの GitHub App に、Secret を書き込む権限がまだありません。App の権限に「Secrets: Read and write」が入っていて、GitHub から届く権限追加の確認を承認してあるかを確かめてから、もう一度押してください。';
   let scAuto = true;   // 名前を自分で書き換えるまでは、キーに合わせた名前を入れる
@@ -878,32 +964,28 @@
     const n = String(name || '').trim().toUpperCase();
     if (secretNameOk(n)) { $('sc-name').value = n; scAuto = false; }
   }
-  // scApp があれば、そのアプリの設定画面に置いている：送るキーはそのアプリのサービスだけ、登録先はそのアプリの保存先に固定
+  // アプリの Secret の画面：送るキーはそのアプリのサービスだけ、登録先はそのアプリの保存先に固定
   function renderSecret() {
-    const sa = scApp;
-    $('sc-title').textContent = sa ? 'Actions の Secret' : 'Actions の Secret に登録する';
-    const keys = [...new Set(ledger.keys.filter(k => secrets[k.id] && SERVICES[k.service] && (!sa || sa.services.includes(k.service))).map(k => k.service))];
-    const own = sa && linkRepoOf(sa);
-    const repos = sa ? (own && own.push ? [own] : []) : linkRepos().filter(l => l.push);
-    const need = !linkOn() ? (sa ? '先に、GitHub と連携してください。Secret は、連携で書き込めるリポジトリに登録します。' : '先に、「アプリ」タブの「GitHub 連携」で連携してください。Secret は、連携で書き込めるリポジトリに登録します。')
-      : !keys.length ? '先に、上の「API キー」でキーを登録してください。'
-      : !repos.length ? (sa ? '先に、上の「保存先」で、保存先を連携に加えてください。Secret は、保存先のリポジトリに登録します。' : '連携で書き込めるリポジトリがありません。「アプリ」タブでアプリを選び、「保存先」で連携に加えてください。') : '';
-    $('sc-need').textContent = need;
-    $('sc-need').classList.toggle('hidden', !need);
-    $('sc-form').classList.toggle('hidden', !!need);
+    const sa = curApp; if (!sa) return;
+    const keys = [...new Set(ledger.keys.filter(k => secrets[k.id] && SERVICES[k.service] && sa.services.includes(k.service)).map(k => k.service))];
+    const own = linkOn() && linkRepoOf(sa), ready = own && own.push;
+    const nd = $('sc-need'); nd.textContent = '';
+    if (!ready) {
+      nd.appendChild(el('p', '', 'Secret は、保存先のリポジトリに登録します。先に、保存先を連携に加えてください。'));
+      const b = el('button', 'small', '保存先を開く'); b.onclick = () => gotoItem('store'); nd.appendChild(b);
+    } else if (!keys.length) {
+      nd.appendChild(el('p', '', '送るキーを、先に「API キー」で登録してください。'));
+      const b = el('button', 'small', 'API キーを開く'); b.onclick = () => gotoItem('key'); nd.appendChild(b);
+    }
+    const need = !ready || !keys.length;
+    nd.classList.toggle('hidden', !need);
+    $('sc-form').classList.toggle('hidden', need);
     if (need) return;
     const ks = $('sc-key'), kcur = ks.value || $('su-service').value;
     ks.textContent = '';
     keys.forEach(k => ks.appendChild(new Option(`${SERVICES[k].name} のキー`, k)));
     if (keys.includes(kcur)) ks.value = kcur;
-    const rs = $('sc-repo'), rcur = rs.value, a = appById($('su-app').value), mine = a && linkRepoOf(a);
-    rs.textContent = '';
-    repos.forEach(l => rs.appendChild(new Option(l.repo, l.repo)));
-    if (rcur && repos.some(l => l.repo === rcur)) rs.value = rcur;
-    else if (mine && repos.some(l => l.repo === mine.repo)) rs.value = mine.repo;
-    $('sc-repo-box').classList.toggle('hidden', !!sa);
-    $('sc-repo-fixed').classList.toggle('hidden', !sa);
-    $('sc-repo-fixed').textContent = sa ? `登録先：${own.repo}（このアプリの保存先）` : '';
+    $('sc-repo-fixed').textContent = `登録先：${own.repo}（このアプリの保存先）`;
     if (scAuto) $('sc-name').value = SECRET_NAMES[ks.value] || '';
   }
   $('sc-key').onchange = () => { if (scAuto) $('sc-name').value = SECRET_NAMES[$('sc-key').value] || ''; };
@@ -922,8 +1004,8 @@
   }
   $('sc-save').onclick = async () => {
     const svc = $('sc-key').value, k = ledger.keys.find(x => x.service === svc && secrets[x.id]);
-    const repo = $('sc-repo').value, name = $('sc-name').value.trim().toUpperCase();
-    if (!linkOn() || !k || !linkHas(repo)) { renderSecret(); return; }
+    const own = curApp && linkOn() && linkRepoOf(curApp), repo = own ? own.repo : '', name = $('sc-name').value.trim().toUpperCase();
+    if (!k || !repo || !linkHas(repo)) { renderSecret(); return; }
     if (!secretNameOk(name)) { notice('Secret の名前は、英大文字・数字・「_」で入れてください。数字と「GITHUB_」で始まる名前は使えません。', true); return; }
     const [o, r] = repoSlug(repo).split('/'), base = `/repos/${encodeURIComponent(o)}/${encodeURIComponent(r)}/actions/secrets`, tok = secrets.link;
     const btn = $('sc-save'); btn.disabled = true;
@@ -955,10 +1037,10 @@
     let r = {};
     try { r = JSON.parse(sessionStorage.getItem(LINK_RETURN) || '{}') || {}; sessionStorage.removeItem(LINK_RETURN); } catch (e) { r = {}; }
     openSetup({ app: typeof r.app === 'string' ? r.app : undefined, back: typeof r.back === 'string' ? r.back : '' });
-    if (!linkOn()) { notice('先に、「アプリ」タブの［GitHub と連携する］で連携してください。'); return true; }
+    if (!linkOn()) { notice('先に、「アプリ」の［GitHub と連携する］で連携してください。'); return true; }
     refreshLinkRepos().then(ok => {
-      renderLink();
-      const a = appById($('su-app').value);
+      renderLink(); renderStatus();
+      const a = curApp;
       if (ok && a && linkRepoOf(a)) { notice(`${a.name} の保存先を、連携で使えるようになりました。`); showBack(); }
     });
     return true;
@@ -996,7 +1078,7 @@
       kt: 1, type, from: device(), at: new Date().toISOString(),
       repos: ledger.repos.filter(r => toks.some(t => sameRepo(t.repo, r.repo)) || type === 'backup'),
       tokens: toks.map(t => ({ repo: t.repo, role: t.role, expires: t.expires, device: t.device, added: t.added, value: secrets[t.id] })),
-      keys: ledger.keys.filter(k => keyIds.includes(k.id) && secrets[k.id]).map(k => ({ service: k.service, expires: k.expires, device: k.device, added: k.added, value: secrets[k.id] })),
+      keys: ledger.keys.filter(k => keyIds.includes(k.id) && secrets[k.id] && SERVICES[k.service]).map(k => ({ service: k.service, expires: k.expires, device: k.device, added: k.added, value: secrets[k.id] })),
     };
   }
   // 取り込む。同じものに別の値があれば、1件ずつ置き換えてよいか聞く
@@ -1068,7 +1150,7 @@
   $('dev-name').value = device();
   $('dev-name').onchange = () => { lsSet(DEVICE, $('dev-name').value.trim().slice(0, 40)); };
 
-  // ---- AI に貼る文（知らせる文は「キーとトークン」タブ、依頼文はトークンの「1. データを置くリポジトリ」の中。#32） ----
+  // ---- AI に貼る文（知らせる文と依頼文は、どちらも「登録してあるもの」に置く。#32） ----
   function statusObj() {
     return {
       terminal: location.origin + location.pathname, updated: new Date().toISOString(), device: device() || null,
@@ -1134,10 +1216,10 @@
       const nm = document.createElement('b'); nm.textContent = a.name;
       const bd = document.createElement('span'); bd.className = 'badge ' + st.k; bd.textContent = st.label; bd.style.marginLeft = '6px';
       w.append(nm, bd);
-      if (done) { const n = document.createElement('div'); n.className = 'note'; n.textContent = 'リポジトリ ' + st.repos.join('・') + ' を登録してあるので、作る必要はありません' + (st.k === 'soon' ? '（トークンは、この下の「2. トークン」で）' : ''); w.append(n); }
+      if (done) { const n = document.createElement('div'); n.className = 'note'; n.textContent = 'リポジトリ ' + st.repos.join('・') + ' を登録してあります。このアプリの分は、そのまま使えます。' + (st.k === 'soon' ? '（トークンは、そのアプリの設定の「トークン」で登録します）' : ''); w.append(n); }
       lb.append(cb, w); box.append(lb);
     });
-    if (!box.children.length) { const p = document.createElement('p'); p.className = 'note'; p.textContent = '合うアプリがありません。'; box.append(p); }
+    if (!box.children.length) { const p = document.createElement('p'); p.className = 'note'; p.textContent = 'この名前に合うアプリは、一覧にありません。探す欄の文字を変えてください。'; box.append(p); }
     const og = ownerGuess();
     $('ai-owner-auto').textContent = og ? 'GitHub のユーザー名：' + og + '（登録してあるリポジトリから）' : '';
     $('ai-owner-auto').classList.toggle('hidden', !og); $('ai-owner-box').classList.toggle('hidden', !!og);
@@ -1147,7 +1229,7 @@
   $('ai-pick-none').onclick = () => { aiPicked.clear(); renderAiApps(); };
   renderAiApps();
   // 依頼文を開いたとき、登録中のアプリがまだなら、選んだ状態にしておく
-  $('ai-repo-card').addEventListener('toggle', () => { if (!$('ai-repo-card').open) return; const a = APPS.find(x => x.id === $('su-app').value); if (a && appState(a).k === 'none') aiPicked.add(a.id); renderAiApps(); });
+  $('ai-repo-card').addEventListener('toggle', () => { if (!$('ai-repo-card').open) return; const a = curApp; if (a && appState(a).k === 'none') aiPicked.add(a.id); renderAiApps(); });
   // 選んだアプリの分を、1つの依頼文にまとめる
   $('ai-setup-make').onclick = () => {
     const list = APPS.filter(a => aiPicked.has(a.id) && appState(a).k === 'none'), owner = ownerGuess() || $('ai-owner').value.trim();
@@ -1170,7 +1252,7 @@
       '- トークン（Personal Access Token）の発行。GitHub にそのための仕組みがないので、ユーザーが行う',
       '- トークンや API キーの値を会話で尋ねること',
       '',
-      '作り終えたら、ユーザーに、キー・ターミナルの「アプリ」タブで、アプリの保存先を連携に加えるよう伝える（トークンで使うときは、そのアプリの設定の「トークン」で登録する。アプリごとの入口は次のとおり）',
+      '作り終えたら、ユーザーに、キー・ターミナルの「アプリ」で、アプリの保存先を連携に加えるよう伝える（トークンで使うときは、そのアプリの設定の「トークン」で登録する。アプリごとの入口は次のとおり）',
       ...list.map(a => `- ${a.name}：https://kyunkyunpeachdisco-maker.github.io/key-terminal/#setup?app=${a.id}（リポジトリ ${owner}/${a.repoName}）`),
     ].join('\n');
   };
@@ -1254,9 +1336,9 @@
     const box = $('sd-items'); box.textContent = '';
     const items = [
       ...ledger.tokens.filter(t => secrets[t.id]).map(t => ({ id: t.id, kind: 't', text: `トークン：${t.repo}（${ROLES[t.role] ? ROLES[t.role].label : t.role}）` })),
-      ...ledger.keys.filter(k => secrets[k.id]).map(k => ({ id: k.id, kind: 'k', text: `${SERVICES[k.service] ? SERVICES[k.service].name : k.service} のキー` })),
+      ...ledger.keys.filter(k => secrets[k.id] && SERVICES[k.service]).map(k => ({ id: k.id, kind: 'k', text: `${SERVICES[k.service].name} のキー` })),
     ];
-    if (!items.length) { box.appendChild(el('p', 'note', 'この端末には、送れるものがありません。')); return; }
+    if (!items.length) { box.appendChild(el('p', 'note', 'この端末では、まだ何も登録していません。登録してある端末で、このアドレスを開いてください。')); return; }
     // 印は付けずに出す（このアドレスは誰でも作れるので、押すだけで渡る作りにしない）
     items.forEach(i => {
       const l = el('label', 'pick');
@@ -1282,7 +1364,7 @@
   function sdScope(v) {
     const ids = v === 'want' && sendTo && sendTo.want ? wantIds(sendTo.want).ids : null;
     document.querySelectorAll('#sd-items input').forEach(c => { c.checked = v === 'all' || !!(ids && ids.has(c.dataset.id)); });
-    if (v === 'want' && ids && !ids.size) $('sd-state').textContent = 'この端末には、頼まれたものがありません。';
+    if (v === 'want' && ids && !ids.size) $('sd-state').textContent = '頼まれたものは、この端末に登録してありません。登録してある端末で、このアドレスを開いてください。';
   }
   // 印を手で変えて、選んだ範囲と合わなくなったら、範囲の選びを外す
   function sdScopeSync() {
@@ -1311,7 +1393,7 @@
     $('sd-want').classList.toggle('hidden', !w);
     $('sd-pick').classList.toggle('hidden', !!w);   // 頼まれたものがあるときは、範囲の選びで印を付ける
     $('sd-elsewhere').classList.toggle('hidden', !!document.querySelector('#sd-items input'));   // 登録が無い＝いつもと別のブラウザで開いた
-    if (w) { const m = wantIds(w).missing; $('sd-want-text').textContent = '頼まれているもの：' + wantText(w) + '。' + (m.length ? 'この端末には、' + m.join('、') + 'がありません。' : ''); }
+    if (w) { const m = wantIds(w).missing; $('sd-want-text').textContent = '頼まれているもの：' + wantText(w) + '。' + (m.length ? 'このうち' + m.join('、') + 'は、ほかの端末で送ってください。' : ''); }
   }
   // 送る画面を、貼る欄から開く（アドレスを、いつもと別のブラウザでもらったとき）
   function openSendPaste() {
@@ -1322,7 +1404,7 @@
   $('sd-close').onclick = () => {
     sendTo = null; try { sessionStorage.removeItem(SEND_SS); } catch (e) { /* なくてよい */ }
     $('sd-card').classList.add('hidden'); $('sd-paste-box').classList.remove('hidden');
-    show('apps');
+    show('share');
   };
   // 送り先のアドレス（値は入っていない）をコピーして、いつものブラウザのターミナルに貼れるようにする
   $('sd-copy').onclick = () => { if (sendTo) copy(location.origin + location.pathname + '#' + sendTo.hash); };
@@ -1407,10 +1489,17 @@
       openSetup({ app: p.get('app') || undefined, role: p.get('role'), service: p.get('service'), back: p.get('back'), secret: p.get('secret') });
       return;
     }
-    if (h.startsWith('#app=')) { let id = ''; try { id = decodeURIComponent(h.slice(5)); } catch (e) {} openApp(id, 'store'); return; }   // アプリの設定画面（再読み込みしても同じ画面）
-    if (!h || h === '#') { if (!$('view-app').classList.contains('hidden')) backToList(); return; }   // 設定画面からブラウザの戻るで一覧へ
+    // アプリの設定画面（#app=<id>）と項目の画面（#app=<id>&item=<項目>）。再読み込みしても同じ画面
+    if (h.startsWith('#app=')) {
+      const p = new URLSearchParams(h.slice(1)), a = appById(p.get('app') || ''), it = p.get('item');
+      if (a && it && rowsOf(a).includes(it)) { prepApp(a); openItem(it); return; }
+      const from = !$('view-item').classList.contains('hidden') ? curItem : null;
+      openApp(p.get('app') || '', from);
+      return;
+    }
+    if (!h || h === '#') { if (!$('view-app').classList.contains('hidden') || !$('view-item').classList.contains('hidden')) backToList(); return; }   // ブラウザの戻るで一覧へ
     const v = h.slice(1);
-    if (v !== 'app' && (VIEWS.includes(v) || OLD_VIEWS[v])) show(OLD_VIEWS[v] || v);
+    if (v !== 'app' && v !== 'item' && (VIEWS.includes(v) || OLD_VIEWS[v])) show(OLD_VIEWS[v] || v);
   }
   window.addEventListener('hashchange', route);
 

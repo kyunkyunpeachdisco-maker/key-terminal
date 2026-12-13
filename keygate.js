@@ -5,11 +5,11 @@
  * localStorage に登録簿を置く。同じ github.io のアプリは、この部品でそれを読む
  *
  * 考え方（2026-12-13 に組み直した形）
- *   - 入口は GitHub 連携。ユーザーはターミナルの「アプリ」タブで GitHub と1回連携し、アプリの保存先のリポジトリを連携に加える。
- *     これで、そのアプリの自分用（'owner-rw'）のトークンが手に入る
+ *   - 入口は GitHub 連携。ユーザーはターミナルの「アプリ」タブで GitHub と1回連携し、アプリを選んで開く設定画面で、
+ *     保存先のリポジトリを連携に加える。これで、そのアプリの自分用（'owner-rw'）のトークンが手に入る
  *   - トークン（Personal Access Token）は、連携を使わないときの代わりと、友達に渡すとき（招待リンク）に使う。
- *     自分用のトークンは「キーとトークン」タブ、友達に渡すトークンは「渡す・移す」タブで登録する
- *   - API キーは、サービスごとに「キーとトークン」タブで登録する
+ *     どちらも、そのアプリの設定画面で登録する（自分用は「トークン」、友達に渡すものは「招待リンク」）
+ *   - API キーは、サービスごとに1本登録する。アプリの設定画面でも「キーとトークン」タブでも登録でき、同じサービスを使うアプリ全部で使える
  *
  * 使い方
  *   keygate.getToken('owner/repo', 'owner-rw')  // そのリポジトリのトークン。無ければ null
@@ -20,8 +20,9 @@
  *   keygate.getLinkInfo()                       // GitHub 連携の様子 { login }。連携していなければ null
  *   keygate.setupUrl({ app: 'honkowa-soup', role: 'owner-rw', back: location.href })
  *                                               // ターミナルで設定する画面のアドレス。未登録のときに画面に出す
- *                                               // 開く先：app だけ → 「アプリ」タブのそのアプリの欄／service → 「キーとトークン」の API キー（app も付けると、そのアプリのメニューとして開く）／
- *                                               //   role: 'friend-ro' → 「渡す・移す」の招待リンク
+ *                                               // 開く先：app があれば、そのアプリの設定画面（#app=<id>）。app だけ → 保存先／service → API キー／
+ *                                               //   secret → Actions の Secret／role: 'owner-rw' → トークン／role: 'friend-ro' → 招待リンク。
+ *                                               //   app が無ければ「キーとトークン」タブの API キーか Secret
  *   keygate.receiveUrl({ back: location.href }) // ほかの端末から送ってもらう入口（AI のブラウザで開いたときなど）
  *   keygate.receiveUrl({ back, apps: ['honkowa-soup'], keys: ['gemini'] })
  *                                               // 頼む対象も付ける。送る側で「頼まれたものだけ」を選べる（back がアプリのページなら、apps を省いてもそのアプリの分になる）

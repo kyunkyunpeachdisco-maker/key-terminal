@@ -25,7 +25,7 @@
   <nav id="tabs">
     <button data-view="apps" class="on">アプリ</button>
     <button data-view="keys">キーとトークン</button>
-    <button data-view="share">渡す・移す</button>
+    <button data-view="share">ほかの端末へ</button>
     <button data-view="about">説明</button>
   </nav>
 </header>
@@ -61,148 +61,28 @@
         <button id="lk-drop" class="small">連携をやめる</button>
       </div>
     </div>
-    <h2>アプリごとの保存先</h2>
+    <h2>アプリ</h2>
     <p id="apps-note" class="note"></p>
     <div id="app-cards"></div>
     <p class="back-row hidden"><a class="back-link">アプリに戻る</a></p>
   </section>
 
-  <!-- キーとトークン（メンテ：API キー、Secret、連携の代わりのトークン、登録してあるものと期限） -->
-  <section id="view-keys" class="hidden">
-    <p class="note">API キーの登録と、連携の代わりに使うトークンの管理をします。</p>
-    <div id="legacy" class="card hidden">
-      <h2>アプリに保存してある値を取り込む</h2>
-      <p>この端末のアプリに、ここにまだ登録していないトークンやキーが保存されています。取り込むと、ここで期限を確認できます。値は画面に出しません。</p>
-      <p class="note">ここに登録してあるキーは、アプリに別のキーが保存されていても、ここの1本にそろえます。そのとき書き換わるのは、アプリに保存してあるキーのほうです。</p>
-      <div id="legacy-list"></div>
+  <!-- アプリの設定画面（「アプリ」タブの一覧から入る。#app=<アプリ id>）。そのアプリの保存先・API キー・Secret・招待リンク・トークンをまとめる。
+       キーと GitHub 連携は全部のアプリで共有。API キーと Secret のカードは、「キーとトークン」タブと行き来する（app.js が置き場所を移す） -->
+  <section id="view-app" class="hidden">
+    <button id="ap-list" class="small">‹ アプリの一覧に戻る</button>
+    <div class="head"><h2 id="ap-title"></h2><span id="ap-badge"></span></div>
+    <p id="ap-intro"></p>
+    <div id="ap-store" class="card">
+      <h2>保存先</h2>
+      <div id="ap-store-body"></div>
     </div>
-
-    <!-- アプリのカードの［キーを登録する］や #setup?app&service から来たときは、そのアプリのメニューとして開く（使うサービスだけを出す。#18）。タブから開いたときは、全サービス -->
-    <div id="su-keys" class="card">
-      <h2 id="su-keys-title">API キー</h2>
-      <p id="su-keys-intro">AI や読み上げを使うアプリは、サービスの API キーで動きます。キーはサービスごとに1本登録します。同じサービスを使うアプリは、全部その1本を使います。</p>
-      <div id="su-key-app" class="hidden"></div>
-      <div id="su-key-form">
-        <label>サービス
-          <select id="su-service"></select>
-        </label>
-        <p id="su-key-use"></p>
-        <p>取得先: <a id="su-key-url" target="_blank" rel="noopener"></a></p>
-        <p id="su-key-note" class="note"></p>
-        <label>キー
-          <input id="su-key" type="password" autocomplete="off" spellcheck="false">
-        </label>
-        <label>期限（あれば）
-          <input id="su-key-exp" type="date">
-        </label>
-        <button id="su-save-key" class="primary">キーを登録する</button>
-      </div>
-      <button id="su-key-app-back" class="small hidden"></button>
-    </div>
-
-    <!-- Actions の Secret に登録する。キーは、この端末でリポジトリの公開鍵を使って暗号にしてから GitHub に送る。値は画面に出さない -->
-    <div id="su-secret" class="card">
-      <h2>Actions の Secret に登録する</h2>
-      <p>登録したキーを、リポジトリの Secret として GitHub に登録します。そのリポジトリの GitHub Actions が、この Secret の名前でキーを読めるようになります。キーは、この端末で暗号にしてから送ります。</p>
-      <p id="sc-need" class="note"></p>
-      <div id="sc-form">
-        <label>送るキー
-          <select id="sc-key"></select>
-        </label>
-        <label>登録先のリポジトリ
-          <select id="sc-repo"></select>
-        </label>
-        <label>Secret の名前
-          <input id="sc-name" type="text" autocomplete="off" spellcheck="false" maxlength="100">
-        </label>
-        <p class="note">Actions の設定では、この名前でキーを読みます。英大文字・数字・「_」で書きます。</p>
-        <button id="sc-save" class="primary">Secret として登録する</button>
-      </div>
-    </div>
-
-    <!-- 連携の代わりに使うトークン（自分用だけ。友達に渡すトークンは「渡す・移す」の招待リンクの欄） -->
-    <div id="su-token" class="card">
-      <h2>トークン（連携の代わりに使うとき）</h2>
-      <p>ふだんは、トークンは要りません。トークンを登録するのは、次のときだけです。</p>
-      <ul>
-        <li>AI が動かすブラウザで、アプリに保存させるとき。連携はほかのブラウザへ送れないので、トークンを登録して送ります。</li>
-        <li>連携を使わずに、トークンで保存したいとき。</li>
-      </ul>
-      <p class="note">友達に渡すトークンは、「渡す・移す」タブの招待リンクの欄で登録します。</p>
-      <label>アプリ
-        <select id="su-app"></select>
-      </label>
-      <p id="su-app-note" class="note"></p>
-
-      <h3>1. データを置くリポジトリ</h3>
-      <p>アプリの記録を置く、あなたの<b>非公開</b>のリポジトリです。</p>
-      <ol>
-        <li><a id="su-new-repo" target="_blank" rel="noopener">リポジトリの作成画面</a>を開く（名前 <code id="su-repo-name"></code> と「Private」が入力済みです）。「Create repository」を押して作ります</li>
-        <li>下の欄の <code>ユーザー名/リポジトリ名</code> を確かめて、［リポジトリを登録する］を押す（2つ目のアプリからは、名前が最初から入っています）</li>
-      </ol>
-      <p class="note">すでにあるリポジトリを使うときは、作らずに、その名前を入れてください。</p>
-      <details id="ai-repo-card">
-        <summary>リポジトリの作成を AI に頼む（いくつかのアプリの分をまとめて）</summary>
-        <p>GitHub を操作できる AI（Claude Code など）に貼る、依頼文を作ります。<b>文には、トークンやキーの値は入りません</b>。作ってもらったら、下の欄でリポジトリを登録して、「2. トークン」へ進んでください（トークンの発行は、AI にはできません）。</p>
-        <input id="ai-find" type="text" autocomplete="off" spellcheck="false" placeholder="アプリを探す（名前で絞りこむ）">
-        <div id="ai-apps"></div>
-        <div class="row" style="margin-top:6px"><button id="ai-pick-all" class="small">まだのものを全部選ぶ</button><button id="ai-pick-none" class="small">全部外す</button></div>
-        <p id="ai-owner-auto" class="note"></p>
-        <label id="ai-owner-box">GitHub のユーザー名
-          <input id="ai-owner" type="text" autocomplete="off" spellcheck="false" placeholder="例: yourname">
-        </label>
-        <button id="ai-setup-make" class="primary">選んだアプリの依頼文を作る</button>
-        <textarea id="ai-setup" readonly rows="12"></textarea>
-        <button id="ai-setup-copy">コピー</button>
-      </details>
-      <label>リポジトリ
-        <input id="su-repo" type="text" autocomplete="off" spellcheck="false" placeholder="例: yourname/honkowa-soup-data（URL を貼っても可）">
-      </label>
-      <p id="su-repo-note" class="note"></p>
-      <button id="su-save-repo" class="primary">リポジトリを登録する</button>
-
-      <h3>2. トークン</h3>
-      <ol>
-        <li><a id="su-new-pat" target="_blank" rel="noopener">トークンの発行画面</a>を開く。名前（<code id="su-pat-name"></code>）・期限（90日）・権限（<span id="su-perm"></span>）が入った状態で開きます</li>
-        <li>Repository access で <code>Only select repositories</code> を選び、<span id="su-access"></span></li>
-        <li>「Generate token」を押し、出た <code>github_pat_…</code> をコピーする</li>
-      </ol>
-      <p class="note">期限が切れたら、同じリンクから作り直して、ここに入れ直してください。</p>
-      <p class="warn">発行画面を閉じると、トークンは二度と表示されません。コピーしてから閉じてください。</p>
-      <label>トークン
-        <input id="su-token-value" type="password" autocomplete="off" spellcheck="false" placeholder="github_pat_…">
-      </label>
-      <label>期限（発行画面で選んだ日）
-        <input id="su-token-exp" type="date">
-      </label>
-      <label class="check"><input id="su-token-noexp" type="checkbox"> 期限なしで発行した</label>
-      <button id="su-save-token" class="primary">トークンを登録する</button>
-      <p class="note">全部のリポジトリに効く1本のトークンは作りません。端末ごとに発行しても、「渡す・移す」タブで別の端末から送ってもかまいません。</p>
-    </div>
-
-    <h2>登録してあるもの</h2>
-    <p class="note">登録したトークンとキーと、その期限です。期限は GitHub から読み戻せないので、ここに書いておくメモです。［書く］［直す］で日付を書けます。同じ期限で発行したものは、［まとめて同じ日付を入れる］で一度に書けます。</p>
-    <p class="note">GitHub 連携には期限がないので、この一覧には出ません。</p>
-    <div id="expiry-list"></div>
-    <div id="retired-notes"></div>
-    <details id="ai-status-card" class="card">
-      <summary>登録の様子を AI に知らせる文を作る</summary>
-      <p>アプリの設定や不具合を AI（Claude Code など）に手伝ってもらうときに使います。AI はこのページを読めないので、どのアプリが連携で使えるか、どのトークンとキーを登録してあるか、期限はいつかを、この文で知らせます。<b>文には、トークンやキーの値は入りません</b>。</p>
-      <div class="row"><button id="ai-md" class="primary">Markdown で作る</button><button id="ai-json">JSON で作る</button></div>
-      <textarea id="ai-status" readonly rows="10"></textarea>
-      <button id="ai-status-copy">コピー</button>
-    </details>
-    <p class="back-row hidden"><a class="back-link">アプリに戻る</a></p>
-  </section>
-
-  <!-- 渡す・移す（友達への招待リンクと、自分のほかの端末への受け渡し。送る画面は、受け取りのアドレスから開く専用の画面に分けた。#37） -->
-  <section id="view-share" class="hidden">
-    <p class="note">友達にデータを渡すときと、自分のほかの端末へ移すときに使います。</p>
-    <h2 class="part">友達に渡す</h2>
+    <div id="ap-slot-key"></div>
+    <div id="ap-slot-secret"></div>
     <!-- 友達への招待リンク（読むだけ）。友達に渡すトークンを登録して、そのトークンを入れたリンクを作る。リンクの文字は画面に出さない -->
     <div id="su-invite" class="card">
       <h2>招待リンク（読むだけ）</h2>
-      <label id="iv-app-box">アプリ
+      <label id="iv-app-box" class="hidden">アプリ
         <select id="iv-app"></select>
       </label>
       <p id="iv-what"></p>
@@ -244,6 +124,141 @@
         <p id="iv-collab" class="note hidden"></p>
       </div>
     </div>
+    <!-- 連携の代わりに使うトークン（自分用だけ。友達に渡すトークンは、同じ設定画面の招待リンクの欄）。ふだん使わないので畳んでおく -->
+    <details id="su-token" class="card">
+      <summary>トークン（連携の代わりに使うとき）</summary>
+      <p>ふだんは、トークンは要りません。トークンを登録するのは、次のときだけです。</p>
+      <ul>
+        <li>AI が動かすブラウザで、アプリに保存させるとき。連携はほかのブラウザへ送れないので、トークンを登録して送ります。</li>
+        <li>連携を使わずに、トークンで保存したいとき。</li>
+      </ul>
+      <p id="su-token-friend" class="note hidden"></p>
+      <select id="su-app" class="hidden" aria-hidden="true" tabindex="-1"></select>
+      <p id="su-app-note" class="note"></p>
+
+      <h3>1. データを置くリポジトリ</h3>
+      <p>アプリの記録を置く、あなたの<b>非公開</b>のリポジトリです。</p>
+      <ol>
+        <li><a id="su-new-repo" target="_blank" rel="noopener">リポジトリの作成画面</a>を開く（名前 <code id="su-repo-name"></code> と「Private」が入力済みです）。「Create repository」を押して作ります</li>
+        <li>下の欄の <code>ユーザー名/リポジトリ名</code> を確かめて、［リポジトリを登録する］を押す（2つ目のアプリからは、名前が最初から入っています）</li>
+      </ol>
+      <p class="note">すでにあるリポジトリを使うときは、作らずに、その名前を入れてください。</p>
+      <label>リポジトリ
+        <input id="su-repo" type="text" autocomplete="off" spellcheck="false" placeholder="例: yourname/honkowa-soup-data（URL を貼っても可）">
+      </label>
+      <p id="su-repo-note" class="note"></p>
+      <button id="su-save-repo" class="primary">リポジトリを登録する</button>
+
+      <h3>2. トークン</h3>
+      <ol>
+        <li><a id="su-new-pat" target="_blank" rel="noopener">トークンの発行画面</a>を開く。名前（<code id="su-pat-name"></code>）・期限（90日）・権限（<span id="su-perm"></span>）が入った状態で開きます</li>
+        <li>Repository access で <code>Only select repositories</code> を選び、<span id="su-access"></span></li>
+        <li>「Generate token」を押し、出た <code>github_pat_…</code> をコピーする</li>
+      </ol>
+      <p class="note">期限が切れたら、同じリンクから作り直して、ここに入れ直してください。</p>
+      <p class="warn">発行画面を閉じると、トークンは二度と表示されません。コピーしてから閉じてください。</p>
+      <label>トークン
+        <input id="su-token-value" type="password" autocomplete="off" spellcheck="false" placeholder="github_pat_…">
+      </label>
+      <label>期限（発行画面で選んだ日）
+        <input id="su-token-exp" type="date">
+      </label>
+      <label class="check"><input id="su-token-noexp" type="checkbox"> 期限なしで発行した</label>
+      <button id="su-save-token" class="primary">トークンを登録する</button>
+      <p class="note">全部のリポジトリに効く1本のトークンは作りません。端末ごとに発行しても、「ほかの端末へ」タブで別の端末から送ってもかまいません。</p>
+    </details>
+    <p class="back-row hidden"><a class="back-link" id="ap-back-link">アプリに戻る</a></p>
+  </section>
+
+  <!-- キーとトークン（全部のアプリにまたがるもの：API キー、Secret、登録してあるものと期限、AI への文）。API キーと Secret のカードは、アプリの設定画面と行き来する -->
+  <section id="view-keys" class="hidden">
+    <p class="note">全部のアプリにまたがるものを扱います。API キーの登録、Actions の Secret、登録してあるものと期限、AI に知らせる文です。アプリごとの設定は、「アプリ」タブでアプリを選んで開いてください。</p>
+    <div id="legacy" class="card hidden">
+      <h2>アプリに保存してある値を取り込む</h2>
+      <p>この端末のアプリに、ここにまだ登録していないトークンやキーが保存されています。取り込むと、ここで期限を確認できます。値は画面に出しません。</p>
+      <p class="note">ここに登録してあるキーは、アプリに別のキーが保存されていても、ここの1本にそろえます。そのとき書き換わるのは、アプリに保存してあるキーのほうです。</p>
+      <div id="legacy-list"></div>
+    </div>
+
+    <!-- API キー。アプリの設定画面では、そのアプリのメニューとして開く（使うサービスだけを出す。#18）。「キーとトークン」タブでは、全サービス。カードは app.js が置き場所を移す -->
+    <div id="kt-slot-key">
+    <div id="su-keys" class="card">
+      <h2 id="su-keys-title">API キー</h2>
+      <p id="su-keys-intro">AI や読み上げを使うアプリは、サービスの API キーで動きます。キーはサービスごとに1本登録します。同じサービスを使うアプリは、全部その1本を使います。</p>
+      <div id="su-key-app" class="hidden"></div>
+      <div id="su-key-form">
+        <label>サービス
+          <select id="su-service"></select>
+        </label>
+        <p id="su-key-use"></p>
+        <p>取得先: <a id="su-key-url" target="_blank" rel="noopener"></a></p>
+        <p id="su-key-note" class="note"></p>
+        <label>キー
+          <input id="su-key" type="password" autocomplete="off" spellcheck="false">
+        </label>
+        <label>期限（あれば）
+          <input id="su-key-exp" type="date">
+        </label>
+        <button id="su-save-key" class="primary">キーを登録する</button>
+      </div>
+    </div>
+    </div>
+
+    <!-- Actions の Secret に登録する。アプリの設定画面では、登録先をそのアプリの保存先に固定する。カードは app.js が置き場所を移す。キーは、この端末でリポジトリの公開鍵を使って暗号にしてから GitHub に送る。値は画面に出さない -->
+    <div id="kt-slot-secret">
+    <div id="su-secret" class="card">
+      <h2 id="sc-title">Actions の Secret に登録する</h2>
+      <p>登録したキーを、リポジトリの Secret として GitHub に登録します。そのリポジトリの GitHub Actions が、この Secret の名前でキーを読めるようになります。キーは、この端末で暗号にしてから送ります。</p>
+      <p id="sc-need" class="note"></p>
+      <div id="sc-form">
+        <label>送るキー
+          <select id="sc-key"></select>
+        </label>
+        <label id="sc-repo-box">登録先のリポジトリ
+          <select id="sc-repo"></select>
+        </label>
+        <p id="sc-repo-fixed" class="hidden"></p>
+        <label>Secret の名前
+          <input id="sc-name" type="text" autocomplete="off" spellcheck="false" maxlength="100">
+        </label>
+        <p class="note">Actions の設定では、この名前でキーを読みます。英大文字・数字・「_」で書きます。</p>
+        <button id="sc-save" class="primary">Secret として登録する</button>
+      </div>
+    </div>
+    </div>
+
+    <h2>登録してあるもの</h2>
+    <p class="note">登録したトークンとキーと、その期限です。期限は GitHub から読み戻せないので、ここに書いておくメモです。［書く］［直す］で日付を書けます。同じ期限で発行したものは、［まとめて同じ日付を入れる］で一度に書けます。</p>
+    <p class="note">GitHub 連携には期限がないので、この一覧には出ません。</p>
+    <div id="expiry-list"></div>
+    <div id="retired-notes"></div>
+    <details id="ai-repo-card" class="card">
+      <summary>リポジトリの作成を AI に頼む（いくつかのアプリの分をまとめて）</summary>
+      <p>GitHub を操作できる AI（Claude Code など）に貼る、依頼文を作ります。<b>文には、トークンやキーの値は入りません</b>。作ってもらったら、「アプリ」タブでアプリを選び、「保存先」で連携に加えてください。トークンで使うときは、その画面の「トークン」で登録します（トークンの発行は、AI にはできません）。</p>
+      <input id="ai-find" type="text" autocomplete="off" spellcheck="false" placeholder="アプリを探す（名前で絞りこむ）">
+      <div id="ai-apps"></div>
+      <div class="row" style="margin-top:6px"><button id="ai-pick-all" class="small">まだのものを全部選ぶ</button><button id="ai-pick-none" class="small">全部外す</button></div>
+      <p id="ai-owner-auto" class="note"></p>
+      <label id="ai-owner-box">GitHub のユーザー名
+        <input id="ai-owner" type="text" autocomplete="off" spellcheck="false" placeholder="例: yourname">
+      </label>
+      <button id="ai-setup-make" class="primary">選んだアプリの依頼文を作る</button>
+      <textarea id="ai-setup" readonly rows="12"></textarea>
+      <button id="ai-setup-copy">コピー</button>
+    </details>
+    <details id="ai-status-card" class="card">
+      <summary>登録の様子を AI に知らせる文を作る</summary>
+      <p>アプリの設定や不具合を AI（Claude Code など）に手伝ってもらうときに使います。AI はこのページを読めないので、どのアプリが連携で使えるか、どのトークンとキーを登録してあるか、期限はいつかを、この文で知らせます。<b>文には、トークンやキーの値は入りません</b>。</p>
+      <div class="row"><button id="ai-md" class="primary">Markdown で作る</button><button id="ai-json">JSON で作る</button></div>
+      <textarea id="ai-status" readonly rows="10"></textarea>
+      <button id="ai-status-copy">コピー</button>
+    </details>
+    <p class="back-row hidden"><a class="back-link">アプリに戻る</a></p>
+  </section>
+
+  <!-- ほかの端末へ（自分のほかの端末への受け渡しと、控えのファイル。送る画面は、受け取りのアドレスから開く専用の画面に分けた。#37） -->
+  <section id="view-share" class="hidden">
+    <p class="note">自分のほかの端末へ移すときと、控えのファイルを作るときに使います。</p>
     <p class="back-row hidden"><a class="back-link">アプリに戻る</a></p>
 
     <h2 class="part">ほかの端末へ移す</h2>
@@ -333,17 +348,18 @@
       <h2>キー・ターミナルとは</h2>
       <p>このサイトのアプリ（本当にあった怖いスープ・ドライブワイプ・Stock Defenders など）で使う、GitHub 連携と API キーを、1か所で扱うページです。</p>
       <p>アプリの記録や作品は、あなたの GitHub のリポジトリに保存します。保存できるようにするには、ここで GitHub と1回連携して、アプリの保存先のリポジトリを連携に加えます。トークンを発行して貼る必要はありません。</p>
+      <p>「アプリ」タブでアプリを選ぶと、そのアプリの保存先・API キー・Secret・招待リンクを、1つの画面で設定できます。</p>
       <p>トークンを使うのは、連携が届かない場面だけです。友達に読むだけで渡すときと、AI が動かすブラウザで保存させるときです。</p>
       <h2>値の置き場所</h2>
       <ul>
         <li>トークンやキーの値は、この端末のブラウザの中に置きます。値が端末の外に出るのは、GitHub に使うときと、あなたが送ると決めたときだけです。ほかの端末へは、暗号にしてから送ります。</li>
         <li>このサイト（<code>kyunkyunpeachdisco-maker.github.io</code>）のアプリは、ここで登録したものを読めます。ブラウザの保存はサイトごとに分かれているので、ほかのサイトのアプリからは使えません。</li>
-        <li>ブラウザの保存は、しばらく開かないと消えることがあります（iPhone の Safari は7日）。控えは、「渡す・移す」タブの「ファイルで書き出す」で取ってください。</li>
+        <li>ブラウザの保存は、しばらく開かないと消えることがあります（iPhone の Safari は7日）。控えは、「ほかの端末へ」タブの「ファイルで書き出す」で取ってください。</li>
         <li>GitHub 連携は、控えに入りません。消えたときは、「アプリ」タブでもう一度連携してください。</li>
       </ul>
       <h2>このページと、トークンを入れる画面の使い分け</h2>
       <ul>
-        <li><b>自分のブラウザで登録するとき</b>は、このページを使います。トークンやキーを登録し、期限を見て、自分のほかの端末へ移します（「渡す・移す」タブ）</li>
+        <li><b>自分のブラウザで登録するとき</b>は、このページを使います。トークンやキーを登録し、期限を見て、自分のほかの端末へ移します（「ほかの端末へ」タブ）</li>
         <li><b>自分の手が届かないブラウザ</b>（AI が動かしている、ゲームの参加者用のブラウザなど）にトークンを入れたいときは、そのアプリの「トークンを入れる画面」を使います。AI がチャットで渡すアドレスを、あなたが自分の端末で開いて打ちこむと、値を見せずにそのブラウザへ届きます</li>
         <li>2つは役目が違うので、1つにはまとめていません。AI にトークンを打たせないかぎり、手の届かないブラウザへ入れる入口は、このページとは別に要ります</li>
       </ul>

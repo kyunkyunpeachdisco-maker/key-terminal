@@ -25,12 +25,12 @@
     <h1>キー・ターミナル</h1>
     <button id="menu-btn" aria-expanded="false" aria-controls="menu">メニュー</button>
   </div>
-  <!-- メニュー（2026-12-13 の第4弾でタブの帯をやめた）。今いる場所の行に「今ここ」と aria-current を付ける -->
+  <!-- メニュー（2026-12-13 の第4弾でタブの帯をやめた）。今いる場所の行をハイライトし、aria-current を付ける（「今ここ」の印は第5弾で外した） -->
   <nav id="menu" class="hidden" aria-label="メニュー">
-    <button data-view="apps"><span class="name">アプリ<span class="here hidden">今ここ</span></span><span class="desc">GitHub 連携と、アプリごとの設定です。</span></button>
-    <button data-view="keys"><span class="name">登録してあるもの<span class="here hidden">今ここ</span></span><span class="desc">登録したキーとトークンの一覧（期限つき）です。</span></button>
-    <button data-view="share"><span class="name">端末の引っ越し・控え<span class="here hidden">今ここ</span></span><span class="desc">ほかの端末へ移すときと、控えのファイルを作るときに使います。</span></button>
-    <button data-view="about"><span class="name">説明<span class="here hidden">今ここ</span></span><span class="desc">このページの説明です。</span></button>
+    <button data-view="apps"><span class="name">アプリ</span><span class="desc">GitHub 連携と、アプリごとの設定です。</span></button>
+    <button data-view="keys"><span class="name">登録してあるもの</span><span class="desc">登録したキーとトークンの一覧（期限つき）です。</span></button>
+    <button data-view="share"><span class="name">端末の引っ越し・控え</span><span class="desc">ほかの端末へ移すときと、控えのファイルを作るときに使います。</span></button>
+    <button data-view="about"><span class="name">説明</span><span class="desc">このページの説明です。</span></button>
   </nav>
 </header>
 
@@ -112,6 +112,7 @@
 
     <!-- Actions の Secret。登録先は、そのアプリの保存先のリポジトリに固定する。キーは、この端末でリポジトリの公開鍵を使って暗号にしてから GitHub に送る。値は画面に出さない -->
     <div id="su-secret" class="card">
+      <p id="sc-use"></p>
       <p>登録したキーを、このアプリの保存先のリポジトリの Secret として GitHub に登録します。そのリポジトリの GitHub Actions が、この Secret の名前でキーを読めるようになります。キーは、この端末で暗号にしてから送ります。</p>
       <div id="sc-need" class="hidden"></div>
       <div id="sc-form">
@@ -184,10 +185,11 @@
       <h3>1. データを置くリポジトリ</h3>
       <p>アプリの記録を置く、あなたの<b>非公開</b>のリポジトリです。</p>
       <ol>
-        <li><a id="su-new-repo" target="_blank" rel="noopener">リポジトリの作成画面</a>を開く（名前 <code id="su-repo-name"></code> と「Private」が入力済みです）。「Create repository」を押して作ります</li>
-        <li>下の欄の <code>ユーザー名/リポジトリ名</code> を確かめて、［リポジトリを登録する］を押す（2つ目のアプリからは、名前が最初から入っています）</li>
+        <li><a id="su-new-repo" target="_blank" rel="noopener">GitHub のリポジトリの作成画面</a>を開きます。名前（<code id="su-repo-name"></code>）と「Private」は、入力済みで開きます。</li>
+        <li>開いた GitHub の画面で「Create repository」を押して、リポジトリを作ります。</li>
+        <li>作ったリポジトリの名前を、下の欄に <code>ユーザー名/リポジトリ名</code> の形で入れて、［リポジトリを登録する］を押します。2つ目のアプリからは、名前が最初から入っています。</li>
       </ol>
-      <p class="note">すでにあるリポジトリを使うときは、作らずに、その名前を入れてください。</p>
+      <p class="note">すでにあるリポジトリを使うときは、1と2を飛ばして、その名前を下の欄に入れてください。</p>
       <label>リポジトリ
         <input id="su-repo" type="text" autocomplete="off" spellcheck="false" placeholder="例: yourname/honkowa-soup-data（URL を貼っても可）">
       </label>
@@ -239,8 +241,8 @@
       <button id="ai-status-copy">コピー</button>
     </details>
     <details id="ai-repo-card" class="card">
-      <summary>リポジトリの作成を AI に頼む（いくつかのアプリの分をまとめて）</summary>
-      <p>GitHub を操作できる AI（Claude Code など）に貼る、依頼文を作ります。<b>文に入るのは、アプリの名前とリポジトリの名前だけです。</b>作ってもらったら、「アプリ」でアプリを選び、「保存先」で連携に加えてください。トークンで使うときは、そのアプリの設定の「トークン」で登録します。トークンは、あなたが GitHub で発行してください。</p>
+      <summary>AI にリポジトリを作ってもらう依頼文（いくつかのアプリの分をまとめて）</summary>
+      <p>ここで作るのは、依頼文です。リポジトリは、この文を貼った AI（Claude Code など、GitHub を操作できるもの）が GitHub に作ります。<b>文に入るのは、アプリの名前とリポジトリの名前だけです。</b>AI が作り終えたら、「アプリ」でアプリを選び、「保存先」で連携に加えてください。トークンで使うときは、そのアプリの設定の「トークン」で登録します。トークンは、あなたが GitHub で発行してください。</p>
       <input id="ai-find" type="text" autocomplete="off" spellcheck="false" placeholder="アプリを探す（名前で絞りこむ）">
       <div id="ai-apps"></div>
       <div class="row ai-pick-row"><button id="ai-pick-all" class="small">まだのものを全部選ぶ</button><button id="ai-pick-none" class="small">全部外す</button></div>
@@ -357,7 +359,7 @@
     <div class="card">
       <h2>キー・ターミナルとは</h2>
       <p>このサイトのアプリ（本当にあった怖いスープ・ドライブワイプ・Stock Defenders など）で使う、GitHub 連携と API キーを、1か所で扱うページです。</p>
-      <p>アプリの記録や作品は、あなたの GitHub のリポジトリに保存します。ここで GitHub と1回連携して、アプリの保存先のリポジトリを連携に加えれば、保存できるようになります。</p>
+      <p>アプリの記録や作品は、あなたの GitHub のリポジトリに保存します。保存先のリポジトリは、あなたが GitHub の画面で作ります（このページから、名前と「Private」を入れた作成画面を開けます）。作ったら、ここで GitHub と1回連携して、そのリポジトリを連携に加えれば、保存できるようになります。</p>
       <p>メニューの「アプリ」でアプリを選ぶと、そのアプリの保存先・API キー・Secret・招待リンク・トークンを、項目ごとに設定できます。</p>
       <p>トークンを使うのは、連携が届かない場面だけです。友達に読むだけで渡すときと、AI が動かすブラウザで保存させるときです。</p>
       <h2>値の置き場所</h2>

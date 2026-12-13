@@ -19,7 +19,6 @@ header h1 { margin: 0; }
 #menu button + button { border-top: 1px solid var(--line); }
 #menu button.on { border-left-color: var(--c); background: var(--bg); }
 #menu .name { display: block; font-weight: bold; font-size: 16px; }
-#menu .here { margin-left: 8px; font-size: 12px; font-weight: normal; color: var(--c); border: 1px solid var(--c); border-radius: 10px; padding: 0 6px; }
 #menu .desc { display: block; font-size: 13px; color: var(--sub); }
 /* アプリの設定画面の行（押すと項目の画面へ） */
 .rows { margin: 12px 0; }

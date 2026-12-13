@@ -6,7 +6,7 @@
  */
 (function () {
   'use strict';
-  const APP_VERSION = 'master-428cdf1';
+  const APP_VERSION = 'master-04fb5bd';
   const { age, qrcode, sealBox } = window.KTVendor;
   const $ = id => document.getElementById(id);
   const el = (tag, cls, text) => { const e = document.createElement(tag); if (cls) e.className = cls; if (text != null) e.textContent = text; return e; };
@@ -43,6 +43,8 @@
       legacy: { repo: 'honkowa-soup-data-repo', token: 'honkowa-soup-github-pat', keys: { gemini: 'honkowa-soup-gemini-api-key', groq: 'honkowa-soup-groq-api-key' } } },
     { id: 'drive-wipe', name: 'ドライブワイプ', path: 'drive-wipe/', repoName: 'drive-wipe-data',
       roles: { 'owner-rw': 'drive-wipe' }, services: ['gemini', 'youtube', 'gtts'],
+      // Actions の Secret の行は、保存先の Actions がキーを読むアプリだけに出す（第5弾。怖いスープの保存先には Actions がないので出さない）
+      secret: '保存先の Actions が、音声を作るときにキーを読みます。',
       keyUse: { gemini: { need: '必須', what: '動画の解析と台本づくり、Gemini の声での読み上げに使います。' },
                 youtube: { need: '任意', what: '動画のコメントを読み上げるときだけ使います。' },
                 gtts: { need: '任意', what: '読み上げを Google Cloud の声にするときだけ使います。' } },
@@ -153,7 +155,7 @@
 
   // ---- 画面の切り替え ----
   // メニュー（2026-12-13 の第4弾でタブの帯をやめた）：apps＝アプリ（GitHub 連携とアプリごとのカード）／keys＝登録してあるもの／share＝端末の引っ越し・控え／about＝説明
-  // app は、アプリの設定画面（#app=<アプリ id>。項目の行を並べる）。item は、その項目の画面（#app=<アプリ id>&item=<項目>）。どちらもメニューでは「アプリ」を今ここにする
+  // app は、アプリの設定画面（#app=<アプリ id>。項目の行を並べる）。item は、その項目の画面（#app=<アプリ id>&item=<項目>）。どちらもメニューでは「アプリ」の行をハイライトする
   // send は、受け取りのアドレスから開く専用の画面。メニューは出さない（#37）
   const VIEWS = ['apps', 'app', 'item', 'keys', 'share', 'about', 'send'];
   const OLD_VIEWS = { status: 'apps', setup: 'apps', transfer: 'share' };   // 前のタブの名前（#status など）で開かれたとき
@@ -171,7 +173,7 @@
     const cur = MENU_OF[v];
     document.querySelectorAll('#menu button').forEach(b => {
       const on = b.dataset.view === cur;
-      b.classList.toggle('on', on); b.querySelector('.here').classList.toggle('hidden', !on);
+      b.classList.toggle('on', on);
       if (on) b.setAttribute('aria-current', 'page'); else b.removeAttribute('aria-current');
     });
     $('menu-btn').classList.toggle('hidden', v === 'send');   // 送る画面は、ほかの画面を見せずに、送ることだけにする
@@ -319,7 +321,7 @@
   // アプリの設定画面の項目（そのアプリにあるものだけを、この順に並べる）
   const ITEMS = { store: '保存先', key: 'API キー', secret: 'Actions の Secret', invite: '招待リンク', token: 'トークン' };
   const ITEM_CARD = { store: 'ap-store', key: 'su-keys', secret: 'su-secret', invite: 'su-invite', token: 'su-token' };
-  const rowsOf = a => ['store', ...(a.services.length ? ['key', 'secret'] : []), ...(a.invite ? ['invite'] : []), 'token'];
+  const rowsOf = a => ['store', ...(a.services.length ? ['key'] : []), ...(a.secret ? ['secret'] : []), ...(a.invite ? ['invite'] : []), 'token'];
   const appHash = (a, it) => '#app=' + a.id + (it ? '&item=' + it : '');
   const expText = e => e === 'none' ? 'なし' : e || '不明';
   // 行の2段目に出す、今の状態の1行
@@ -338,7 +340,7 @@
       if (!m) return need || '登録はこれからです。';
       return `${n}つのうち${m}つを登録しています。` + need;
     }
-    if (it === 'secret') return l && l.push ? 'GitHub Actions でキーを使うときに登録します。' : '保存先を連携に加えると、登録できます。';
+    if (it === 'secret') return l && l.push ? a.secret : '保存先を連携に加えると、登録できます。';
     if (it === 'invite') {
       const r = ivRepo(a), t = r && inviteToken(r);
       if (!t) return '友達に渡すトークンを登録すると、リンクを作れます。';
@@ -378,16 +380,17 @@
       return;
     }
     if (l) { box.appendChild(el('p', '', l.push ? '連携で、記録や作品を保存できます。' : '連携で、このリポジトリを読めます。保存するには、このリポジトリに書き込める連携が要ります。')); return; }
-    box.appendChild(el('p', '', '保存先を連携に加えるには、次の順に進めてください。'));
+    box.appendChild(el('p', '', '保存先のリポジトリは、あなたが GitHub の画面で作ります。作ったら、キー・ターミナルの連携に加えます。次の順に進めてください。'));
     const ol = el('ol');
-    const li1 = el('li'), a1 = el('a', '', '保存先のリポジトリの作成画面');
+    const li1 = el('li'), a1 = el('a', '', 'GitHub のリポジトリの作成画面');
     a1.href = newRepoUrl(a); a1.target = '_blank'; a1.rel = 'noopener';
-    li1.append(a1, document.createTextNode(`を開き、「Create repository」を押します。名前（${a.repoName}）と「Private」は入力済みです。すでに作ってあれば、この手順は飛ばしてください。`));
-    const li2 = el('li'), a2 = el('a', '', 'キー・ターミナルに保存先を選ばせる画面');
+    li1.append(a1, document.createTextNode(`を開きます。名前（${a.repoName}）と「Private」は、入力済みで開きます。すでに作ってあれば、3へ進んでください。`));
+    const li2 = el('li', '', '開いた GitHub の画面で「Create repository」を押して、リポジトリを作ります。');
+    const li3 = el('li'), a2 = el('a', '', 'キー・ターミナルの GitHub App で、保存先を選ぶ画面');
     a2.href = `https://github.com/apps/${GH_APP_SLUG}/installations/new`;
     a2.addEventListener('click', () => rememberReturn(a.id));
-    li2.append(a2, document.createTextNode(`を開きます。「Only select repositories」を選び、${a.repoName} を選んで保存すると、この画面に戻ります。`));
-    ol.append(li1, li2); box.appendChild(ol);
+    li3.append(a2, document.createTextNode(`を開きます。「Only select repositories」で ${a.repoName} を選んで保存すると、この画面に戻り、${a.repoName} がこのアプリの保存先になります。`));
+    ol.append(li1, li2, li3); box.appendChild(ol);
     const re = el('button', 'small', '選んだリポジトリを読み直す');
     re.onclick = async () => { re.disabled = true; const ok = await refreshLinkRepos(); re.disabled = false; renderStatus(); if (ok && linkRepoOf(a)) { notice(`${a.name} の保存先を、連携で使えるようになりました。`); showBack(); } };
     box.appendChild(re);
@@ -618,7 +621,7 @@
     const r = ledger.repos.find(x => x.app === a.id), og = ownerGuess();
     // 未登録のアプリは、覚えたユーザー名と、案内どおりのリポジトリ名を最初から入れる。使う人は確かめるだけ（#16）
     $('su-repo').value = r ? r.repo : og ? `${og}/${a.repoName}` : '';
-    $('su-repo-note').textContent = r ? '' : og ? `覚えているユーザー名（${og}）と、このアプリのリポジトリ名を入れてあります。作成画面のとおりに作ったなら、そのまま［リポジトリを登録する］を押してください。違うリポジトリを使うときは、名前を直してください。` : '1つ目の登録では、ユーザー名も入れてください。次のアプリからは、ユーザー名を覚えておいて最初から入れます。';
+    $('su-repo-note').textContent = r ? '' : og ? `覚えているユーザー名（${og}）と、このアプリのリポジトリ名を入れてあります。GitHub の作成画面で名前を変えずに作ったなら、そのまま［リポジトリを登録する］を押してください。違うリポジトリを使うときは、名前を直してください。` : '1つ目の登録では、ユーザー名も入れてください。次のアプリからは、ユーザー名を覚えておいて最初から入れます。';
     roleFill();
   }
   function roleFill() {
@@ -707,7 +710,7 @@
     if (!a) { show('apps'); return; }
     let sec = 'store';
     if ((role === 'friend-ro' || role === 'friend-rw') && a.invite) sec = 'invite';
-    else if (secret && a.services.length) sec = 'secret';
+    else if (secret && a.secret) sec = 'secret';
     else if (service && a.services.includes(service)) sec = 'key';
     else if (role) sec = 'token';
     setHash(appHash(a, sec), null);
@@ -967,6 +970,7 @@
   // アプリの Secret の画面：送るキーはそのアプリのサービスだけ、登録先はそのアプリの保存先に固定
   function renderSecret() {
     const sa = curApp; if (!sa) return;
+    $('sc-use').textContent = sa.secret ? `用途：${sa.secret}` : ''; $('sc-use').classList.toggle('hidden', !sa.secret);
     const keys = [...new Set(ledger.keys.filter(k => secrets[k.id] && SERVICES[k.service] && sa.services.includes(k.service)).map(k => k.service))];
     const own = linkOn() && linkRepoOf(sa), ready = own && own.push;
     const nd = $('sc-need'); nd.textContent = '';

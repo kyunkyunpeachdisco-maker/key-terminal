@@ -21,7 +21,7 @@
  *   keygate.setupUrl({ app: 'honkowa-soup', role: 'owner-rw', back: location.href })
  *                                               // ターミナルで設定する画面のアドレス。未登録のときに画面に出す
  *                                               // 開く先：app があれば、そのアプリの設定画面の項目（#app=<id>&item=…）。app だけ → 保存先／service → API キー／
- *                                               //   secret → Actions の Secret／role: 'owner-rw' → トークン／role: 'friend-ro' → 招待リンク。
+ *                                               //   secret → Actions の Secret（Secret の行があるアプリだけ。今はドライブワイプ）／role: 'owner-rw' → トークン／role: 'friend-ro' → 招待リンク。
  *                                               //   app が無いとき（service だけ）：back がそのサービスを使うアプリのページならそのアプリの API キー、
  *                                               //   使うアプリが1つだけならそのアプリ、ほかは「アプリ」の一覧（登録できないサービスなら、その知らせ）
  *   keygate.receiveUrl({ back: location.href }) // ほかの端末から送ってもらう入口（AI のブラウザで開いたときなど）

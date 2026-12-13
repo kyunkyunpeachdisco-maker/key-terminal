@@ -6,7 +6,7 @@
  */
 (function () {
   'use strict';
-  const APP_VERSION = 'master-c43788e';
+  const APP_VERSION = 'master-a16bdd0';
   const { age, qrcode, sealBox } = window.KTVendor;
   const $ = id => document.getElementById(id);
   const el = (tag, cls, text) => { const e = document.createElement(tag); if (cls) e.className = cls; if (text != null) e.textContent = text; return e; };
@@ -45,6 +45,8 @@
       roles: { 'owner-rw': 'drive-wipe' }, services: ['gemini', 'youtube', 'gtts'],
       // Actions の Secret の行は、保存先の Actions がキーを読むアプリだけに出す（第5弾。怖いスープの保存先には Actions がないので出さない）
       secret: '保存先の Actions が、台本の材料にする動画を記録するときに、Gemini と YouTube Data API のキーを読みます。',
+      // 保存先を新しく作ったときの知らせに足す1文（ターミナルが作るのは空のリポジトリで、音声を作るワークフローは入らない）
+      madeNote: '音声を作る仕組みは、別に置く必要があります。',
       keyUse: { gemini: { need: '必須', what: '動画の解析と台本づくり、Gemini の声での読み上げに使います。' },
                 youtube: { need: '任意', what: '動画のコメントを読み上げるときだけ使います。' },
                 gtts: { need: '任意', what: '読み上げを Google Cloud の声にするときだけ使います。' } },
@@ -65,6 +67,8 @@
   const GH_APP_SLUG = 'key-terminal';
   const GH_RELAY = 'https://game-relay.game-relay-worker.workers.dev', GH_API = 'https://api.github.com';
   const LINK_RETURN = 'key-terminal-link-return';
+  // 保存先の画面の［非公開で作る］：storeMsg＝画面に残す知らせ { app, kind:'pick'|'noperm', made }、storeBusy＝作っている途中
+  let storeMsg = null, storeBusy = false;
 
   // ---- 保存 ----
   const LEDGER = 'key-terminal-ledger', SECRETS = 'key-terminal-secrets', DEVICE = 'key-terminal-device';
@@ -330,7 +334,7 @@
     if (it === 'store') {
       if (l) return l.push ? `${l.repo}に、連携で保存しています。` : `${l.repo}を、連携で読んでいます。保存するには、書き込みの許可が要ります。`;
       if (tok) return stateOf(tok.expires).cls === 'bad' ? `${tok.repo}のトークンの期限が切れています。「トークン」で入れ直してください。` : `${tok.repo}に、トークンで保存しています。`;
-      return on ? '保存先を連携に加えると、保存できるようになります。' : 'GitHub と連携すると、ここで保存先を選べます。';
+      return on ? '保存先を作ると、保存できるようになります。ここで作れます。' : 'GitHub と連携すると、ここで保存先を選べます。';
     }
     if (it === 'key') {
       const n = a.services.length, m = a.services.filter(k => keyOf(k)).length;
@@ -381,21 +385,69 @@
       return;
     }
     if (l) { box.appendChild(el('p', '', l.push ? '連携で、記録や作品を保存できます。' : '連携で、このリポジトリを読めます。保存するには、このリポジトリに書き込める連携が要ります。')); return; }
-    box.appendChild(el('p', '', '保存先のリポジトリは、あなたが GitHub の画面で作ります。作ったら、キー・ターミナルの連携に加えます。次の順に進めてください。'));
+    // ターミナルが作る（GitHub App の「Repository creation」）。作れないときの受け皿として、自分で作る手順を下に畳んで残す
+    const msg = storeMsg && storeMsg.app === a.id ? storeMsg : null;
+    box.appendChild(el('p', '', `保存先のリポジトリ（${a.repoName}）を、あなたの GitHub に非公開で作ります。作ると、そのままこのアプリの保存先になります。`));
+    const mk = el('button', '', storeBusy ? '作っています…' : '非公開で作る'); mk.id = 'st-create'; mk.disabled = storeBusy;
+    mk.onclick = () => createStore(a);
+    box.appendChild(mk);
+    if (msg && msg.kind === 'pick') {
+      const p = el('p', '', msg.made ? `${a.repoName} を非公開で作りました。続けて、下の画面で ${a.repoName} を選ぶと、保存先になります。${a.madeNote || ''}` : `${a.repoName} は、すでにあなたの GitHub にあります。保存先にするなら、下の画面で ${a.repoName} を選んでください。`);
+      const pa = el('a', '', 'キー・ターミナルの GitHub App で、保存先を選ぶ画面'); pickLink(a, pa);
+      const lp = el('p'); lp.appendChild(pa); box.append(p, lp);
+    }
+    if (msg && msg.kind === 'noperm') box.appendChild(el('p', 'warn', 'キー・ターミナルに、リポジトリを作る許可がまだありません。下の「GitHub の画面で自分で作る」の手順で作ってください。'));
+    const own = el('details'); own.id = 'st-own';
+    if (msg && msg.kind === 'noperm') own.open = true;
+    own.appendChild(el('summary', '', 'GitHub の画面で自分で作る'));
+    box.appendChild(own);
+    own.appendChild(el('p', '', '保存先のリポジトリは、あなたが GitHub の画面で作ります。作ったら、キー・ターミナルの連携に加えます。次の順に進めてください。'));
     const ol = el('ol');
     const li1 = el('li'), a1 = el('a', '', 'GitHub のリポジトリの作成画面');
     a1.href = newRepoUrl(a); a1.target = '_blank'; a1.rel = 'noopener';
     li1.append(a1, document.createTextNode(`を開きます。名前（${a.repoName}）と「Private」は、入力済みで開きます。すでに作ってあれば、3へ進んでください。`));
     const li2 = el('li', '', '開いた GitHub の画面で「Create repository」を押して、リポジトリを作ります。');
     const li3 = el('li'), a2 = el('a', '', 'キー・ターミナルの GitHub App で、保存先を選ぶ画面');
-    a2.href = `https://github.com/apps/${GH_APP_SLUG}/installations/new`;
-    a2.addEventListener('click', () => rememberReturn(a.id));
+    pickLink(a, a2);
     li3.append(a2, document.createTextNode(`を開きます。「Only select repositories」で ${a.repoName} を選んで保存すると、この画面に戻り、${a.repoName} がこのアプリの保存先になります。`));
-    ol.append(li1, li2, li3); box.appendChild(ol);
+    ol.append(li1, li2, li3); own.appendChild(ol);
     const re = el('button', 'small', '選んだリポジトリを読み直す');
     re.onclick = async () => { re.disabled = true; const ok = await refreshLinkRepos(); re.disabled = false; renderStatus(); if (ok && linkRepoOf(a)) { notice(`${a.name} の保存先を、連携で使えるようになりました。`); showBack(); } };
-    box.appendChild(re);
-    box.appendChild(el('p', 'note', 'この画面に戻ってこなかったときは、［選んだリポジトリを読み直す］を押してください。'));
+    own.appendChild(re);
+    own.appendChild(el('p', 'note', 'この画面に戻ってこなかったときは、［選んだリポジトリを読み直す］を押してください。'));
+  }
+  // 保存先を選ぶ画面（GitHub App のインストール画面）へのリンク。戻ったとき、どのアプリの途中だったかが分かるようにする
+  function pickLink(a, link) {
+    link.href = `https://github.com/apps/${GH_APP_SLUG}/installations/new`;
+    link.addEventListener('click', () => rememberReturn(a.id));
+  }
+  // ［非公開で作る］：連携トークンで POST /user/repos。作ったリポジトリが連携に入れば、そのアプリの保存先にする
+  async function createStore(a) {
+    if (storeBusy || !linkOn()) return;
+    storeBusy = true; storeMsg = null; renderStore();
+    const done = () => { storeBusy = false; renderStatus(); };
+    const mine = () => { const login = String((ledger.link || {}).login || '').toLowerCase(); return linkRepos().find(x => x.repo.toLowerCase() === `${login}/${a.repoName}`.toLowerCase()) || null; };
+    const take = repo => { putRepo(repo, a.id); save(); };
+    if (!await refreshLinkRepos()) { done(); return; }
+    let x = mine();
+    if (x) { take(x.repo); done(); notice(`${a.repoName} が見つかったので、${a.name}の保存先にしました。`); showBack(); return; }
+    let r, j = {};
+    try {
+      r = await ghSend('POST', '/user/repos', secrets.link, { name: a.repoName, private: true, auto_init: true, description: `${a.name}のデータを置くリポジトリ` });
+      try { j = await r.json() || {}; } catch (e) { j = {}; }
+    } catch (e) { r = null; }
+    if (r && r.status === 201) {
+      await refreshLinkRepos();
+      x = mine();
+      if (x) { take(x.repo); done(); notice(`${a.repoName} を非公開で作り、${a.name}の保存先にしました。${a.madeNote || ''}`); showBack(); return; }
+      storeMsg = { app: a.id, kind: 'pick', made: true }; done(); return;
+    }
+    const exists = r && r.status === 422 && (Array.isArray(j.errors) ? j.errors : []).some(e => /already exists/i.test(String((e && e.message) || '')));
+    if (exists) { storeMsg = { app: a.id, kind: 'pick', made: false }; done(); return; }
+    if (r && r.status === 403) { storeMsg = { app: a.id, kind: 'noperm' }; done(); return; }
+    done();
+    if (r && r.status === 401) notice('GitHub の連携が使えなくなっています。GitHub 側で外された可能性があります。［連携をやめる］を押してから、もう一度連携してください。', true);
+    else notice('作れませんでした。通信を確かめて、もう一度押してください。続けて失敗するときは、下の「GitHub の画面で自分で作る」の手順で作れます。', true);
   }
   // アプリを選んだときの準備（API キーの欄・トークンの欄・招待リンクの欄を、そのアプリに合わせる）
   function prepApp(a) {

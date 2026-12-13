@@ -111,3 +111,7 @@ input[type=radio] { width: 18px; height: 18px; flex: none; }
 .app-card .repo { margin: 6px 0 0; font-size: 14px; color: var(--sub); overflow-wrap: anywhere; }
 .app-card ol { padding-left: 20px; }
 .back-row { margin: 10px 2px; }
+/* 保存先の画面：自分で作る手順（畳んだ欄） */
+#st-own { margin-top: 14px; }
+#st-own > summary { cursor: pointer; font-weight: bold; }
+#st-own[open] > summary { margin-bottom: 8px; }

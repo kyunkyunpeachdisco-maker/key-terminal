@@ -6,7 +6,7 @@
  */
 (function () {
   'use strict';
-  const APP_VERSION = 'master-451c493';
+  const APP_VERSION = 'master-6fc0abf';
   const { age, qrcode, sealBox } = window.KTVendor;
   const $ = id => document.getElementById(id);
   const el = (tag, cls, text) => { const e = document.createElement(tag); if (cls) e.className = cls; if (text != null) e.textContent = text; return e; };
@@ -45,6 +45,7 @@
       roles: { 'owner-rw': 'drive-wipe' }, services: ['gemini', 'youtube', 'gtts'],
       // Actions の Secret の行は、保存先の Actions がキーを読むアプリだけに出す（第5弾。怖いスープの保存先には Actions がないので出さない）
       secret: '保存先の Actions が、台本の材料にする動画を記録するときに、Gemini と YouTube Data API のキーを読みます。',
+      secretKeys: ['gemini', 'youtube'],   // Secret として送れるキー（watch-video.yml が読む GEMINI_API_KEY・YOUTUBE_API_KEY）
       // 保存先を新しく作ったときの知らせに足す1文（ターミナルが作るのは空のリポジトリで、音声を作るワークフローは入らない）
       madeNote: '音声を作る仕組みは、別に置く必要があります。',
       keyUse: { gemini: { need: '必須', what: '動画の解析と台本づくり、Gemini の声での読み上げに使います。' },
@@ -67,7 +68,7 @@
   const GH_APP_SLUG = 'key-terminal';
   const GH_RELAY = 'https://game-relay.game-relay-worker.workers.dev', GH_API = 'https://api.github.com';
   const LINK_RETURN = 'key-terminal-link-return';
-  // 保存先の画面の［非公開で作る］：storeMsg＝画面に残す知らせ { app, kind:'pick'|'noperm', made }、storeBusy＝作っている途中
+  // 保存先の画面の［非公開で … を作る］：storeMsg＝画面に残す知らせ { app, kind:'pick'|'noperm', made }、storeBusy＝作っている途中
   let storeMsg = null, storeBusy = false;
 
   // ---- 保存 ----
@@ -99,9 +100,22 @@
   const sameRepo = (a, b) => String(a).toLowerCase() === String(b).toLowerCase();
   const cleanSecret = v => { v = String(v || '').trim(); return /^[\x21-\x7e]{8,500}$/.test(v) ? v : ''; };
 
+  // 1アプリの保存先は1つ（I-1、2026-12-14 決定）。
+  // putRepo：自動で入れるとき（受け取り・連携の読み直し・前の保存の取り込み）。そのアプリに保存先がまだ無いときだけ入れる
   function putRepo(repo, app) {
-    const r = ledger.repos.find(x => sameRepo(x.repo, repo) && x.app === app);
-    if (!r) ledger.repos.push({ repo, app });
+    if (!ledger.repos.some(x => x.app === app)) ledger.repos.push({ repo, app });
+  }
+  // setStore：本人が保存先を選んだとき（登録・作成・自分用のトークンの登録）。新しいほうを先頭に置き、そのアプリの古い保存先の登録は外す。
+  // 古い保存先のトークンは消さずに「登録してあるもの」に残す（消すかは本人が選ぶ）。外した保存先を返す
+  function setStore(repo, app) {
+    const old = ledger.repos.filter(x => x.app === app && !sameRepo(x.repo, repo)).map(x => x.repo);
+    ledger.repos = [{ repo, app }, ...ledger.repos.filter(x => x.app !== app)];
+    return old;
+  }
+  // 外した保存先に、値のあるトークンが残っているとき、知らせに足す1文
+  function oldStoreNote(old) {
+    const left = old.filter(r => ledger.tokens.some(t => sameRepo(t.repo, r) && secrets[t.id]));
+    return left.length ? `前の保存先（${left.join('・')}）のトークンは、「登録してあるもの」に残してあります。要らなければ、そこで消せます。` : '';
   }
   // 同じリポジトリ×用途は1本。上書きのときは id を引き継ぐ
   function putToken(meta, value) {
@@ -145,6 +159,17 @@
     clearTimeout(noticeTimer); noticeTimer = setTimeout(() => n.classList.add('hidden'), err ? 12000 : 6000);
   }
   let askDone = null;
+  // 意味の決まったアイコンのボタン（pencil＝書く・直す、trash＝消す）。押すと何が起きるかは、読み上げと長押しの名前（label）で言う
+  const ICONS = {
+    pencil: 'M3 17.25V21h3.75L17.81 9.94l-3.75-3.75L3 17.25zM20.71 7.04a1 1 0 0 0 0-1.41l-2.34-2.34a1 1 0 0 0-1.41 0l-1.83 1.83 3.75 3.75 1.83-1.83z',
+    trash: 'M6 19c0 1.1.9 2 2 2h8c1.1 0 2-.9 2-2V7H6v12zM19 4h-3.5l-1-1h-5l-1 1H5v2h14V4z',
+  };
+  function iconBtn(icon, label) {
+    const b = el('button', 'small icon'); b.setAttribute('aria-label', label); b.title = label;
+    const svg = document.createElementNS('http://www.w3.org/2000/svg', 'svg'); svg.setAttribute('viewBox', '0 0 24 24'); svg.setAttribute('aria-hidden', 'true');
+    const p = document.createElementNS('http://www.w3.org/2000/svg', 'path'); p.setAttribute('d', ICONS[icon]); svg.appendChild(p); b.appendChild(svg);
+    return b;
+  }
   function ask(text, yes = 'はい', no = 'やめる') {
     if (askDone) askDone(false);
     $('ask-text').textContent = text; $('ask-yes').textContent = yes; $('ask-no').textContent = no;
@@ -169,7 +194,7 @@
   let setupSvc = null; // app の無い #setup で頼まれたサービス（アプリのカードに「…を使います。」と出す）
   function menuOpen(on) {
     $('menu').classList.toggle('hidden', !on);
-    $('menu-btn').textContent = on ? '閉じる' : 'メニュー';
+    $('menu-btn').textContent = on ? 'メニューを閉じる' : 'メニュー';
     $('menu-btn').setAttribute('aria-expanded', String(on));
   }
   function show(v) {
@@ -243,7 +268,7 @@
       f.newKeys.forEach(s => what.push(SERVICES[s].name + ' のキー'));
       const row = el('div', 'row');
       row.appendChild(el('span', 'grow', `${a.name}：${what.join('、')}`));
-      const b = el('button', 'small', '取り込む');
+      const b = el('button', 'small', `${a.name}の分を取り込む`);
       b.onclick = async () => {
         let n = 0;
         if (f.newToken && f.repo) { putRepo(f.repo, a.id); putToken({ repo: f.repo, role: 'owner-rw', expires: '' }, f.token); n++; }
@@ -254,7 +279,7 @@
         }
         save(); renderStatus();
         const noRepo = f.newToken && !f.repo ? `${a.name}のトークンは、どのリポジトリのものか分からなかったので、取り込みを見送りました。${a.name}の設定の「トークン」で登録してください。` : '';
-        if (n) notice(`${a.name}の分を取り込みました。期限は分からないので「期限不明」になっています。分かれば、上の一覧の［書く］で日付を書いてください。` + (noRepo ? '\n' + noRepo : ''), !!noRepo);
+        if (n) notice(`${a.name}の分を取り込みました。期限は分からないので「期限不明」になっています。分かれば、上の一覧の期限の鉛筆のボタンで日付を書いてください。` + (noRepo ? '\n' + noRepo : ''), !!noRepo);
         else if (noRepo) notice(noRepo, true);
       };
       row.appendChild(b);
@@ -357,7 +382,7 @@
   function renderAppHead() {
     const a = curApp; if (!a) return;
     $('ap-title').textContent = `${a.name}の設定`;
-    $('ap-intro').textContent = a.services.length ? 'GitHub 連携と API キーは、ほかのアプリと共有です。ここで登録したキーは、同じサービスを使うほかのアプリでも使えます。' : 'GitHub 連携は、ほかのアプリと共有です。';
+    $('ap-intro').textContent = a.services.length ? '設定するのは、使う機能に要る項目だけです。要るかどうかは、各行に書いてあります。GitHub 連携と API キーは、ほかのアプリと共有です。ここで登録したキーは、同じサービスを使うほかのアプリでも使えます。' : '設定するのは、使う機能に要る項目だけです。要るかどうかは、各行に書いてあります。GitHub 連携は、ほかのアプリと共有です。';
     const bd = $('ap-badge'); bd.textContent = ''; bd.appendChild(badge(appBadge(a)));
     $('ap-nokey').classList.toggle('hidden', !!a.services.length);
     const box = $('ap-rows'); box.textContent = '';
@@ -379,7 +404,7 @@
     if (!on) {
       const tok = ownTokenOf(a), tokOk = tok && stateOf(tok.expires).cls !== 'bad';
       box.appendChild(el('p', '', tokOk ? '今は、登録したトークンで保存しています。連携で保存したいときは、「アプリ」の画面の上の「GitHub 連携」で連携してください。' : '保存するには、先に GitHub と連携してください。連携は、「アプリ」の画面の上の「GitHub 連携」でします。'));
-      const go = el('button', 'small', 'GitHub 連携の欄へ');
+      const go = el('button', 'small', 'GitHub 連携の欄へ移る');
       go.onclick = () => { if (location.hash.startsWith('#app=')) setHash('', null); show('apps'); $('link-status').scrollIntoView({ block: 'start' }); };
       box.appendChild(go);
       return;
@@ -388,7 +413,7 @@
     // ターミナルが作る（GitHub App の「Repository creation」）。作れないときの受け皿として、自分で作る手順を下に畳んで残す
     const msg = storeMsg && storeMsg.app === a.id ? storeMsg : null;
     box.appendChild(el('p', '', `保存先のリポジトリ（${a.repoName}）を、あなたの GitHub に非公開で作ります。作ると、そのままこのアプリの保存先になります。`));
-    const mk = el('button', '', storeBusy ? '作っています…' : '非公開で作る'); mk.id = 'st-create'; mk.disabled = storeBusy;
+    const mk = el('button', '', storeBusy ? '作っています…' : `非公開で ${a.repoName} を作る`); mk.id = 'st-create'; mk.disabled = storeBusy;
     mk.onclick = () => createStore(a);
     box.appendChild(mk);
     if (msg && msg.kind === 'pick') {
@@ -411,26 +436,27 @@
     pickLink(a, a2);
     li3.append(a2, document.createTextNode(`を開きます。「Only select repositories」で ${a.repoName} を選んで保存すると、この画面に戻り、${a.repoName} がこのアプリの保存先になります。`));
     ol.append(li1, li2, li3); own.appendChild(ol);
-    const re = el('button', 'small', '選んだリポジトリを読み直す');
+    const re = el('button', 'small', '連携が届くリポジトリを読み直す');
     re.onclick = async () => { re.disabled = true; const ok = await refreshLinkRepos(); re.disabled = false; renderStatus(); if (ok && linkRepoOf(a)) { notice(`${a.name} の保存先を、連携で使えるようになりました。`); showBack(); } };
     own.appendChild(re);
-    own.appendChild(el('p', 'note', 'この画面に戻ってこなかったときは、［選んだリポジトリを読み直す］を押してください。'));
+    own.appendChild(el('p', 'note', 'この画面に戻ってこなかったときは、［連携が届くリポジトリを読み直す］を押してください。'));
   }
   // 保存先を選ぶ画面（GitHub App のインストール画面）へのリンク。戻ったとき、どのアプリの途中だったかが分かるようにする
   function pickLink(a, link) {
     link.href = `https://github.com/apps/${GH_APP_SLUG}/installations/new`;
     link.addEventListener('click', () => rememberReturn(a.id));
   }
-  // ［非公開で作る］：連携トークンで POST /user/repos。作ったリポジトリが連携に入れば、そのアプリの保存先にする
+  // ［非公開で … を作る］：連携トークンで POST /user/repos。作ったリポジトリが連携に入れば、そのアプリの保存先にする
   async function createStore(a) {
     if (storeBusy || !linkOn()) return;
     storeBusy = true; storeMsg = null; renderStore();
     const done = () => { storeBusy = false; renderStatus(); };
     const mine = () => { const login = String((ledger.link || {}).login || '').toLowerCase(); return linkRepos().find(x => x.repo.toLowerCase() === `${login}/${a.repoName}`.toLowerCase()) || null; };
-    const take = repo => { putRepo(repo, a.id); save(); };
+    let oldNote = '';
+    const take = repo => { oldNote = oldStoreNote(setStore(repo, a.id)); save(); };
     if (!await refreshLinkRepos()) { done(); return; }
     let x = mine();
-    if (x) { take(x.repo); done(); notice(`${a.repoName} が見つかったので、${a.name}の保存先にしました。`); showBack(); return; }
+    if (x) { take(x.repo); done(); notice(`${a.repoName} が見つかったので、${a.name}の保存先にしました。${oldNote}`); showBack(); return; }
     let r, j = {};
     try {
       r = await ghSend('POST', '/user/repos', secrets.link, { name: a.repoName, private: true, auto_init: true, description: `${a.name}のデータを置くリポジトリ` });
@@ -439,14 +465,14 @@
     if (r && r.status === 201) {
       await refreshLinkRepos();
       x = mine();
-      if (x) { take(x.repo); done(); notice(`${a.repoName} を非公開で作り、${a.name}の保存先にしました。${a.madeNote || ''}`); showBack(); return; }
+      if (x) { take(x.repo); done(); notice(`${a.repoName} を非公開で作り、${a.name}の保存先にしました。${a.madeNote || ''}${oldNote}`); showBack(); return; }
       storeMsg = { app: a.id, kind: 'pick', made: true }; done(); return;
     }
     const exists = r && r.status === 422 && (Array.isArray(j.errors) ? j.errors : []).some(e => /already exists/i.test(String((e && e.message) || '')));
     if (exists) { storeMsg = { app: a.id, kind: 'pick', made: false }; done(); return; }
     if (r && r.status === 403) { storeMsg = { app: a.id, kind: 'noperm' }; done(); return; }
     done();
-    if (r && r.status === 401) notice('GitHub の連携が使えなくなっています。GitHub 側で外された可能性があります。［連携をやめる］を押してから、もう一度連携してください。', true);
+    if (r && r.status === 401) notice('GitHub の連携が使えなくなっています。GitHub 側で外された可能性があります。［この端末の連携をやめる］を押してから、もう一度連携してください。', true);
     else notice('作れませんでした。通信を確かめて、もう一度押してください。続けて失敗するときは、下の「GitHub の画面で自分で作る」の手順で作れます。', true);
   }
   // アプリを選んだときの準備（API キーの欄・トークンの欄・招待リンクの欄を、そのアプリに合わせる）
@@ -459,7 +485,7 @@
     const f = $('su-token-friend'); f.textContent = '';
     if (a.invite) {
       f.appendChild(el('p', '', '友達に渡すトークンは、「招待リンク」で登録します。'));
-      const b = el('button', 'small', '招待リンクを開く'); b.onclick = () => gotoItem('invite'); f.appendChild(b);
+      const b = el('button', 'small', '招待リンクの画面を開く'); b.onclick = () => gotoItem('invite'); f.appendChild(b);
     }
     f.classList.toggle('hidden', !a.invite);
   }
@@ -520,7 +546,7 @@
     if (a.keyNone) box.appendChild(el('p', 'note', a.keyNone));
     keyFill();
   }
-  // 「登録してあるもの」：トークン・キー・リポジトリの登録と期限。トークンは［確かめる］［消す］、リポジトリの登録は［消す］
+  // 「登録してあるもの」：トークン・キー・リポジトリの登録と期限。トークンは［使えるか確かめる］とゴミ箱、リポジトリの登録はゴミ箱
   function renderExpiry() {
     const appName = id => (appById(id) || RETIRED.find(x => x.id === id) || { name: id }).name;
     const rows = [
@@ -539,25 +565,25 @@
       const wd = el('td'); wd.appendChild(el('div', 'what', r.what));
       if (r.kind === 't') {
         const t = r.ref, bs = el('div', 'row');
-        const chk = el('button', 'small', '確かめる'); chk.onclick = () => checkToken(t); bs.appendChild(chk);
+        const chk = el('button', 'small', '使えるか確かめる'); chk.onclick = () => checkToken(t); bs.appendChild(chk);
         const ia = t.role === 'friend-ro' && inviteAppOf(t.repo);
-        if (ia) { const iv = el('button', 'small', '招待リンク'); iv.onclick = () => openInvite(ia.id); bs.appendChild(iv); }
-        const del = el('button', 'small', '消す');
+        if (ia) { const iv = el('button', 'small', '招待リンクの画面へ'); iv.onclick = () => openInvite(ia.id); bs.appendChild(iv); }
+        const del = iconBtn('trash', 'このトークンの登録を消す');
         del.onclick = async () => { if (await ask(`このトークン（${t.repo}・${roleLabel(t.role)}）を、この端末の登録から消しますか？\n消えるのは、この端末の登録だけです。トークンを使えなくするには、GitHub の設定でも削除してください。`, '消す')) { removeToken(t.id); renderStatus(); } };
         bs.appendChild(del); wd.appendChild(bs);
       }
       // 外したサービス（Claude・OpenAI・OpenRouter）のキー：対象のアプリは使わないので、消せるようにする
       if (r.kind === 'k' && !SERVICES[r.ref.service]) {
         const k = r.ref;
-        wd.appendChild(el('div', 'note', '対象のアプリが使うのをやめたキーです。要らなければ［消す］で消してください。'));
-        const bs = el('div', 'row'), del = el('button', 'small', '消す');
+        wd.appendChild(el('div', 'note', '対象のアプリが使うのをやめたキーです。要らなければ、ゴミ箱のボタンで消してください。'));
+        const bs = el('div', 'row'), del = iconBtn('trash', 'このキーの登録を消す');
         del.onclick = async () => { if (await ask(`${svcName(k.service)} のキーを、この端末の登録から消しますか？`, '消す')) { removeKey(k.id); renderStatus(); } };
         bs.appendChild(del); wd.appendChild(bs);
       }
       tr.appendChild(wd);
       // 期限は、あとから日付だけを書く・直せる（#30。GitHub から読み戻せないので、ここのメモ。トークンやキーの値は触らない）
       const ed = el('td'); ed.appendChild(document.createTextNode(r.exp === 'none' ? 'なし' : r.exp || '不明'));
-      const eb = el('button', 'small', r.exp ? '直す' : '書く'); eb.style.marginLeft = '6px'; eb.onclick = () => expiryEdit(tr, r.ref); ed.appendChild(eb); tr.appendChild(ed);
+      const eb = iconBtn('pencil', r.exp ? '期限を直す' : '期限を書く'); eb.style.marginLeft = '6px'; eb.onclick = () => expiryEdit(tr, r.ref); ed.appendChild(eb); tr.appendChild(ed);
       const td = el('td', 'num'); td.appendChild(badge(r.has ? stateOf(r.exp) : { cls: 'bad', text: '値がない' })); tr.appendChild(td);
       tb.appendChild(tr);
     });
@@ -566,7 +592,7 @@
       const tr = el('tr'), wd = el('td');
       const gone = RETIRED.some(x => x.id === r.app);
       wd.appendChild(el('div', 'what', `リポジトリ：${r.repo}（${appName(r.app)}${gone ? '・一覧から外したアプリ' : ''}）`));
-      const d = el('button', 'small', '消す');
+      const d = iconBtn('trash', 'このリポジトリの登録を消す');
       d.onclick = async () => {
         if (!await ask(`リポジトリ ${r.repo} の登録を消しますか？\nこのリポジトリのトークンの登録も一緒に消えます。GitHub のリポジトリとトークンは、そのまま残ります。`, '消す')) return;
         ledger.tokens.filter(t => sameRepo(t.repo, r.repo)).forEach(t => removeToken(t.id));
@@ -577,10 +603,10 @@
       tb.appendChild(tr);
     });
     box.appendChild(tb);
-    if (rows.length >= 2) { const bb = el('button', 'small', 'まとめて同じ日付を入れる'); bb.id = 'exp-bulk-open'; bb.style.marginTop = '8px'; bb.onclick = () => expiryBulk(box, rows); box.appendChild(bb); }
-    // 一覧から外したアプリ（#20）：登録は消すまでこの端末に残る。要らなければ、リポジトリの［消す］で消せる
+    if (rows.length >= 2) { const bb = el('button', 'small', '期限をまとめて書く'); bb.id = 'exp-bulk-open'; bb.style.marginTop = '8px'; bb.onclick = () => expiryBulk(box, rows); box.appendChild(bb); }
+    // 一覧から外したアプリ（#20）：登録は消すまでこの端末に残る。要らなければ、リポジトリの行のゴミ箱のボタンで消せる
     RETIRED.filter(a => ledger.repos.some(r => r.app === a.id)).forEach(a => {
-      notes.appendChild(el('p', 'note', `${a.name}（一覧から外したアプリ）：このアプリは、一覧から外しました。この端末に残っている登録は、消すまで残ります（ほかの端末へ送るときや書き出しにも入ります）。要らなければ、リポジトリの［消す］で、トークンの登録と一緒に消せます。`));
+      notes.appendChild(el('p', 'note', `${a.name}（一覧から外したアプリ）：このアプリは、一覧から外しました。この端末に残っている登録は、消すまで残ります（ほかの端末へ送るときや書き出しにも入ります）。要らなければ、リポジトリの行のゴミ箱のボタンで、トークンの登録と一緒に消せます。`));
     });
   }
   // 選んだもの（初めはトークンを全部）に、同じ期限をまとめて書く（#30 の追加。値は触らない）
@@ -595,7 +621,7 @@
     const lb = el('label', '', '期限（発行画面で選んだ日）'); const inp = el('input'); inp.type = 'date'; lb.appendChild(inp);
     const nl = el('label', 'check'); const no = el('input'); no.type = 'checkbox'; nl.append(no, document.createTextNode(' 期限なしで発行した'));
     no.onchange = () => { inp.disabled = no.checked; };
-    const ok = el('button', 'small primary', '選んだものに書く'), cancel = el('button', 'small', 'やめる');
+    const ok = el('button', 'small primary', '選んだものに期限を書く'), cancel = el('button', 'small', '期限の欄を閉じる');
     ok.onclick = () => {
       const sel = picks.filter(x => x.c.checked);
       if (!sel.length) { notice('書く先を1つ以上選んでください。', true); return; }
@@ -614,7 +640,7 @@
     const lb = el('label', '', '期限（発行画面で選んだ日）'); const inp = el('input'); inp.type = 'date'; inp.value = /^\d{4}-\d{2}-\d{2}$/.test(ref.expires || '') ? ref.expires : ''; lb.appendChild(inp);
     const nl = el('label', 'check'); const no = el('input'); no.type = 'checkbox'; no.checked = ref.expires === 'none'; nl.append(no, document.createTextNode(' 期限なしで発行した'));
     inp.disabled = no.checked; no.onchange = () => { inp.disabled = no.checked; };
-    const ok = el('button', 'small primary', '保存する'), cancel = el('button', 'small', 'やめる');
+    const ok = el('button', 'small primary', '期限を保存する'), cancel = el('button', 'small', '期限の欄を閉じる');
     ok.onclick = () => {
       if (!no.checked && !/^\d{4}-\d{2}-\d{2}$/.test(inp.value)) { notice('日付を入れるか、「期限なしで発行した」を選んでください。', true); return; }
       ref.expires = no.checked ? 'none' : inp.value; save(); renderStatus(); notice('期限を書きました。');
@@ -636,8 +662,8 @@
         notice(`使えます：${t.repo} を読めました（${j.private ? '非公開' : '公開'}・${p.push ? '書き込みもできる' : '読むだけ'}）。`);
       } else if (r.status === 401) notice('使えません：トークンが無効か、期限が切れています。発行し直して入れ直してください。', true);
       else if (r.status === 404 || r.status === 403) notice(`使えません：このトークンでは ${t.repo} が見えません。発行画面で、このリポジトリを選んだか確かめてください。`, true);
-      else notice(`確かめられませんでした（GitHub の応答 ${r.status}）。少し待ってから、もう一度［確かめる］を押してください。`, true);
-    } catch (e) { notice('確かめられませんでした。GitHub と通信できませんでした。通信を確かめてから、もう一度［確かめる］を押してください。', true); }
+      else notice(`確かめられませんでした（GitHub の応答 ${r.status}）。少し待ってから、もう一度［使えるか確かめる］を押してください。`, true);
+    } catch (e) { notice('確かめられませんでした。GitHub と通信できませんでした。通信を確かめてから、もう一度［使えるか確かめる］を押してください。', true); }
   }
 
   // ---- アプリの設定の「API キー」と「トークン」（連携の代わりに使う、自分用のトークン） ----
@@ -696,13 +722,12 @@
   $('su-save-repo').onclick = () => {
     const a = appById($('su-app').value), r = repoSlug($('su-repo').value);
     if (!r) { notice('リポジトリは「ユーザー名/リポジトリ名」の形で入れてください。', true); return; }
-    ledger.repos = ledger.repos.filter(x => !(x.app === a.id && !sameRepo(x.repo, r) && !ledger.tokens.some(t => sameRepo(t.repo, x.repo))));
-    putRepo(r, a.id); save(); lsSet(OWNER, r.split('/')[0]); // ユーザー名を覚える（#16）
+    const oldNote = oldStoreNote(setStore(r, a.id)); save(); lsSet(OWNER, r.split('/')[0]); // ユーザー名を覚える（#16）
     $('su-repo').value = r; $('su-repo-note').textContent = '';
     renderStatus();
-    notice(`リポジトリ ${r} を登録しました。続けてトークンを登録してください。`);
+    notice(`リポジトリ ${r} を${a.name}の保存先にしました。続けてトークンを登録してください。${oldNote}`);
   };
-  // トークンの登録（自分用と友達用で共通）。登録できたら true
+  // トークンの登録（自分用と友達用で共通）。登録できなければ false
   async function saveToken(a, r, ro, f) {
     const v = cleanSecret($(f.value).value);
     if (!v) { notice('トークンの形が違います。発行画面に出た github_pat_… をそのまま貼ってください。', true); return false; }
@@ -710,18 +735,19 @@
     if (!noexp && !exp) { notice('期限の日付を入れてください。分からなければ、だいたいの日付でかまいません（期限なしで発行したときだけ、「期限なしで発行した」に印を付けます）。', true); return false; }
     if (ledger.tokens.some(t => sameRepo(t.repo, r) && t.role === ro && secrets[t.id]) &&
         !await ask(`${r} の「${ROLES[ro].label}」のトークンは、もう登録してあります。新しいトークンで置き換えますか？`, '置き換える')) return false;
-    putRepo(r, a.id);
+    const oldNote = ro === 'owner-rw' ? oldStoreNote(setStore(r, a.id)) : (putRepo(r, a.id), '');
     putToken({ repo: r, role: ro, expires: exp }, v);
     save();
     $(f.value).value = '';
     renderStatus();
-    return true;
+    return { oldNote };   // 登録できたら、前の保存先のトークンが残っていることを知らせる1文（無ければ空）を返す
   }
   $('su-save-token').onclick = async () => {
     const a = appById($('su-app').value), r = repoSlug($('su-repo').value);
     if (!r) { notice('先に「1. データを置くリポジトリ」を入れてください。', true); return; }
-    if (!await saveToken(a, r, 'owner-rw', { value: 'su-token-value', exp: 'su-token-exp', noexp: 'su-token-noexp' })) return;
-    notice(`トークンを登録しました（${r}）。「登録してあるもの」の［確かめる］で、使えるか確かめられます。`);
+    const done = await saveToken(a, r, 'owner-rw', { value: 'su-token-value', exp: 'su-token-exp', noexp: 'su-token-noexp' });
+    if (!done) return;
+    notice(`トークンを登録しました（${r}）。「登録してあるもの」の［使えるか確かめる］で、GitHub に聞いて確かめられます。${done.oldNote}`);
     showBack();
   };
   $('su-save-key').onclick = async () => {
@@ -815,7 +841,7 @@
     const nr = $('iv-norepo'); nr.textContent = '';
     if (!r) {
       nr.appendChild(el('p', '', '招待リンクは、保存先のリポジトリから作ります。先に、保存先を連携に加えてください。'));
-      const b = el('button', 'small', '保存先を開く'); b.onclick = () => gotoItem('store'); nr.appendChild(b);
+      const b = el('button', 'small', '保存先の画面を開く'); b.onclick = () => gotoItem('store'); nr.appendChild(b);
     }
     nr.classList.toggle('hidden', !!r);
     $('iv-steps').classList.toggle('hidden', !r);
@@ -869,7 +895,7 @@
     finally { $('iv-make').disabled = false; }
   };
   $('iv-name').addEventListener('input', () => { if (ivUrl) renderInvite(); });
-  const IV_COPY_FAIL = 'コピーできませんでした。［送る］か［QR を表示する］で、友達に渡してください。';
+  const IV_COPY_FAIL = 'コピーできませんでした。［リンクをほかのアプリで送る］か［QR を表示する］で、友達に渡してください。';
   $('iv-copy').onclick = () => copy(ivUrl, IV_COPY_FAIL);
   $('iv-share').onclick = async () => {
     const a = ivApp(); if (!ivUrl || !a) return;
@@ -932,7 +958,7 @@
       save();
       return true;
     } catch (e) {
-      if (e.status === 401) notice('GitHub の連携が使えなくなっています。GitHub 側で外された可能性があります。［連携をやめる］を押してから、もう一度連携してください。', true);
+      if (e.status === 401) notice('GitHub の連携が使えなくなっています。GitHub 側で外された可能性があります。［この端末の連携をやめる］を押してから、もう一度連携してください。', true);
       else notice('連携で使えるリポジトリを読めませんでした。通信を確かめて、もう一度試してください。', true);
       return false;
     }
@@ -1012,7 +1038,8 @@
   // ---- Actions の Secret に登録する ----
   // 連携トークンでリポジトリの公開鍵を読み、キーをこの端末で暗号にしてから送る（GitHub の決まり：libsodium の sealed box）。
   // 要るのは GitHub App の「Secrets: Read and write」。値は画面・ログ・URL に出さない
-  const SECRET_NAMES = { gemini: 'GEMINI_API_KEY', groq: 'GROQ_API_KEY', youtube: 'YOUTUBE_API_KEY', gtts: 'GOOGLE_TTS_API_KEY' };
+  // Secret として送れるのは、保存先のワークフローが実際に読むキーだけ（アプリの secretKeys。I-4、2026-12-14 決定）
+  const SECRET_NAMES = { gemini: 'GEMINI_API_KEY', youtube: 'YOUTUBE_API_KEY' };
   const secretNameOk = n => /^[A-Z_][A-Z0-9_]{0,99}$/.test(n) && !/^GITHUB_/.test(n);
   const SC_PERM = 'キー・ターミナルの GitHub App に、Secret を書き込む権限がまだありません。App の権限に「Secrets: Read and write」が入っていて、GitHub から届く権限追加の確認を承認してあるかを確かめてから、もう一度押してください。';
   let scAuto = true;   // 名前を自分で書き換えるまでは、キーに合わせた名前を入れる
@@ -1025,15 +1052,16 @@
   function renderSecret() {
     const sa = curApp; if (!sa) return;
     $('sc-use').textContent = sa.secret ? `用途：${sa.secret}` : ''; $('sc-use').classList.toggle('hidden', !sa.secret);
-    const keys = [...new Set(ledger.keys.filter(k => secrets[k.id] && SERVICES[k.service] && sa.services.includes(k.service)).map(k => k.service))];
+    const can = (sa.secretKeys || []).filter(k => SERVICES[k]);
+    const keys = [...new Set(ledger.keys.filter(k => secrets[k.id] && can.includes(k.service)).map(k => k.service))];
     const own = linkOn() && linkRepoOf(sa), ready = own && own.push;
     const nd = $('sc-need'); nd.textContent = '';
     if (!ready) {
       nd.appendChild(el('p', '', 'Secret は、保存先のリポジトリに登録します。先に、保存先を連携に加えてください。'));
-      const b = el('button', 'small', '保存先を開く'); b.onclick = () => gotoItem('store'); nd.appendChild(b);
+      const b = el('button', 'small', '保存先の画面を開く'); b.onclick = () => gotoItem('store'); nd.appendChild(b);
     } else if (!keys.length) {
-      nd.appendChild(el('p', '', '送るキーを、先に「API キー」で登録してください。'));
-      const b = el('button', 'small', 'API キーを開く'); b.onclick = () => gotoItem('key'); nd.appendChild(b);
+      nd.appendChild(el('p', '', `Secret として送れるのは、${can.map(k => SERVICES[k].name).join(' と ')} のキーです。先に「API キー」で登録してください。`));
+      const b = el('button', 'small', 'API キーの画面を開く'); b.onclick = () => gotoItem('key'); nd.appendChild(b);
     }
     const need = !ready || !keys.length;
     nd.classList.toggle('hidden', !need);
@@ -1054,7 +1082,7 @@
     return fetch(GH_API + path, { method, headers: h, body: body ? JSON.stringify(body) : undefined, cache: 'no-store' });
   }
   function scError(status) {
-    if (status === 401) return 'GitHub の連携が使えなくなっています。［連携をやめる］を押してから、もう一度連携してください。';
+    if (status === 401) return 'GitHub の連携が使えなくなっています。［この端末の連携をやめる］を押してから、もう一度連携してください。';
     if (status === 403) return SC_PERM;
     if (status === 404) return 'このリポジトリの Secret に届きませんでした。リポジトリがキー・ターミナルの保存先に選んであるかを確かめてください。選んであるなら、次のことを確かめてください。' + SC_PERM;
     if (status === 422) return 'GitHub が、この Secret の名前か中身を受け付けませんでした。名前を確かめてください。';

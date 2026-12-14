@@ -221,13 +221,13 @@
     <p class="back-row hidden"><a class="back-link">アプリに戻る</a></p>
   </section>
 
-  <!-- 登録してあるもの（期限つきの一覧、前の形式の値の取り込み、AI への文） -->
+  <!-- 登録してあるもの（期限つきの一覧、前の形式の値の取り込み、AI に知らせる文） -->
   <section id="view-keys" class="hidden">
     <h2>登録してあるもの</h2>
     <p class="note">登録したトークンとキーと、その期限です。登録は、「アプリ」でアプリを選んでからします。</p>
     <div class="card">
       <p class="note">期限は GitHub から読み戻せないので、ここに書いておくメモです。期限の横の鉛筆のボタンで、日付を書いたり直したりできます。同じ期限で発行したものは、［期限をまとめて書く］で一度に書けます。</p>
-      <p class="note">GitHub 連携には期限がありません。連携の様子は、「アプリ」の画面の上で確かめられます。</p>
+      <p class="note">GitHub 連携が使えなくなったときは、「アプリ」の画面の上で［この端末の連携をやめる］を押してから、もう一度連携してください。連携の様子も、そこで確かめられます。</p>
       <div id="expiry-list"></div>
       <div id="retired-notes"></div>
     </div>
@@ -244,20 +244,6 @@
       <div class="row"><button id="ai-md" class="primary">Markdown で文を作る</button><button id="ai-json">JSON で文を作る</button></div>
       <textarea id="ai-status" readonly rows="10"></textarea>
       <button id="ai-status-copy">文をコピー</button>
-    </details>
-    <details id="ai-repo-card" class="card">
-      <summary>AI にリポジトリを作ってもらう依頼文（いくつかのアプリの分をまとめて）</summary>
-      <p>ここで作るのは、依頼文です。リポジトリは、この文を貼った AI（Claude Code など、GitHub を操作できるもの）が GitHub に作ります。<b>文に入るのは、アプリの名前とリポジトリの名前だけです。</b>AI が作り終えたら、「アプリ」でアプリを選び、「保存先」で連携に加えてください。トークンで使うときは、そのアプリの設定の「トークン」で登録します。トークンは、あなたが GitHub で発行してください。</p>
-      <input id="ai-find" type="text" autocomplete="off" spellcheck="false" placeholder="アプリを探す（名前で絞りこむ）">
-      <div id="ai-apps"></div>
-      <div class="row ai-pick-row"><button id="ai-pick-all" class="small">保存先の無いアプリを全部選ぶ</button><button id="ai-pick-none" class="small">全部外す</button></div>
-      <p id="ai-owner-auto" class="note"></p>
-      <label id="ai-owner-box">GitHub のユーザー名
-        <input id="ai-owner" type="text" autocomplete="off" spellcheck="false" placeholder="例: yourname">
-      </label>
-      <button id="ai-setup-make" class="primary">AI に渡す依頼文を作る</button>
-      <textarea id="ai-setup" readonly rows="12"></textarea>
-      <button id="ai-setup-copy">依頼文をコピー</button>
     </details>
     <p class="back-row hidden"><a class="back-link">アプリに戻る</a></p>
   </section>

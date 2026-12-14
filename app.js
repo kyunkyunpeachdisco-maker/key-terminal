@@ -6,7 +6,7 @@
  */
 (function () {
   'use strict';
-  const APP_VERSION = 'master-791e2b4';
+  const APP_VERSION = 'master-f425ef5';
   const { age, qrcode, sealBox } = window.KTVendor;
   const $ = id => document.getElementById(id);
   const el = (tag, cls, text) => { const e = document.createElement(tag); if (cls) e.className = cls; if (text != null) e.textContent = text; return e; };
@@ -221,7 +221,6 @@
     $('menu-btn').classList.toggle('hidden', v === 'send');   // 送る画面は、ほかの画面を見せずに、送ることだけにする
     menuOpen(false);
     if (v === 'apps' || v === 'keys' || v === 'app' || v === 'item') renderStatus();
-    if (v === 'keys') renderAiApps(); // ほかの画面で登録したら、依頼文の一覧の状態を出し直す（#15）
     window.scrollTo(0, 0);
   }
   const setHash = (h, st) => history.replaceState(st === undefined ? history.state : st, '', location.pathname + location.search + h);
@@ -485,7 +484,7 @@
     if (exists) { storeMsg = { app: a.id, kind: 'pick', made: false }; done(); return; }
     if (r && r.status === 403) { storeMsg = { app: a.id, kind: 'noperm' }; done(); return; }
     done();
-    if (r && r.status === 401) notice('GitHub の連携が使えなくなっています。GitHub 側で外された可能性があります。［この端末の連携をやめる］を押してから、もう一度連携してください。', true);
+    if (r && r.status === 401) notice('GitHub の連携が使えなくなっています。［この端末の連携をやめる］を押してから、もう一度連携してください。', true);
     else notice('作れませんでした。通信を確かめて、もう一度押してください。続けて失敗するときは、下の「GitHub の画面で自分で作る」の手順で作れます。', true);
   }
   // アプリを選んだときの準備（API キーの欄・トークンの欄・招待リンクの欄を、そのアプリに合わせる）
@@ -559,6 +558,20 @@
     if (a.keyNone) box.appendChild(el('p', 'note', a.keyNone));
     keyFill();
   }
+  // キーを消すときの確認の文（I-2）。アプリに同じキーを保存してあれば、そのアプリはそのキーで動き続けるので、分けて書く（keygate の getApiKey が無いときは、アプリは自分の保存を読む）
+  function keyDeleteText(k) {
+    const name = svcName(k.service), q = `${name} のキーを、この端末の登録から消しますか？`;
+    if (!SERVICES[k.service]) return q;
+    const users = APPS.filter(a => a.services.includes(k.service));
+    const own = users.filter(a => a.legacy.keys[k.service] && cleanSecret(readLegacy(a.legacy.keys[k.service])));
+    const stop = users.filter(a => !own.includes(a));
+    const names = list => list.map(a => a.name).join('・');
+    const L = [q];
+    if (stop.length) L.push(`消すと、${names(stop)}の、${name} のキーを使う機能が止まります。`);
+    if (own.length) L.push(`${names(own)}は、アプリにも同じキーを保存しているので、そのキーで動き続けます。そのキーは、この画面の「アプリに保存してある値を取り込む」に出ます。`);
+    L.push('使うときは、そのアプリの設定の「API キー」で、もう一度登録してください。');
+    return L.join('\n');
+  }
   // 「登録してあるもの」：トークン・キー・リポジトリの登録と期限。トークンは［使えるか確かめる］とゴミ箱、リポジトリの登録はゴミ箱
   function renderExpiry() {
     const appName = id => (appById(id) || RETIRED.find(x => x.id === id) || { name: id }).name;
@@ -585,12 +598,12 @@
         del.onclick = async () => { if (await ask(`このトークン（${t.repo}・${roleLabel(t.role)}）を、この端末の登録から消しますか？\n消えるのは、この端末の登録だけです。トークンを使えなくするには、GitHub の設定でも削除してください。`, '消す')) { removeToken(t.id); renderStatus(); } };
         bs.appendChild(del); wd.appendChild(bs);
       }
-      // 外したサービス（Claude・OpenAI・OpenRouter）のキー：対象のアプリは使わないので、消せるようにする
-      if (r.kind === 'k' && !SERVICES[r.ref.service]) {
-        const k = r.ref;
-        wd.appendChild(el('div', 'note', '対象のアプリが使うのをやめたキーです。要らなければ、ゴミ箱のボタンで消してください。'));
+      // キーの登録を消す。外したサービス（Claude・OpenAI・OpenRouter）のキーは、使うアプリが無い。今のサービスのキーは、消すとそのキーを使うアプリが止まるので、確認にアプリの名前を出す（I-2）
+      if (r.kind === 'k') {
+        const k = r.ref, used = !!SERVICES[k.service];
+        if (!used) wd.appendChild(el('div', 'note', '対象のアプリが使うのをやめたキーです。要らなければ、ゴミ箱のボタンで消してください。'));
         const bs = el('div', 'row'), del = iconBtn('trash', 'このキーの登録を消す');
-        del.onclick = async () => { if (await ask(`${svcName(k.service)} のキーを、この端末の登録から消しますか？`, '消す')) { removeKey(k.id); renderStatus(); } };
+        del.onclick = async () => { if (await ask(keyDeleteText(k), '消す')) { removeKey(k.id); renderStatus(); } };
         bs.appendChild(del); wd.appendChild(bs);
       }
       tr.appendChild(wd);
@@ -975,7 +988,7 @@
       save();
       return true;
     } catch (e) {
-      if (e.status === 401) notice('GitHub の連携が使えなくなっています。GitHub 側で外された可能性があります。［この端末の連携をやめる］を押してから、もう一度連携してください。', true);
+      if (e.status === 401) notice('GitHub の連携が使えなくなっています。［この端末の連携をやめる］を押してから、もう一度連携してください。', true);
       else notice('連携で使えるリポジトリを読めませんでした。通信を確かめて、もう一度試してください。', true);
       return false;
     }
@@ -1253,7 +1266,7 @@
   $('dev-name').value = device();
   $('dev-name').onchange = () => { lsSet(DEVICE, $('dev-name').value.trim().slice(0, 40)); };
 
-  // ---- AI に貼る文（知らせる文と依頼文は、どちらも「登録してあるもの」に置く。#32） ----
+  // ---- AI に知らせる文（「登録してあるもの」に置く。#32） ----
   function statusObj() {
     return {
       terminal: location.origin + location.pathname, updated: new Date().toISOString(), device: device() || null,
@@ -1292,74 +1305,12 @@
   $('ai-md').onclick = () => { $('ai-status').value = statusMd(); };
   $('ai-json').onclick = () => { $('ai-status').value = JSON.stringify(statusObj(), null, 2); };
   $('ai-status-copy').onclick = () => copy($('ai-status').value);
-  // アプリの状態：トークン登録済み（データのリポジトリとトークンがそろっている）／リポジトリだけ登録済み／まだ（#15）
-  function appState(a) {
-    const repos = ledger.repos.filter(r => r.app === a.id).map(r => r.repo);
-    if (!repos.length) return { k: 'none', label: 'まだ', repos };
-    const tok = ledger.tokens.some(t => repos.some(r => sameRepo(r, t.repo)) && secrets[t.id]);
-    if (!tok && repos.some(r => linkHas(r))) return { k: 'ok', label: '連携で使える', repos };
-    return tok ? { k: 'ok', label: 'トークン登録済み', repos } : { k: 'soon', label: 'リポジトリだけ登録済み', repos };
-  }
   // GitHub のユーザー名：登録してあるリポジトリの持ち主から（いちばん多いもの）。無ければ ''
   function ownerGuess() {
     const n = {}; ledger.repos.forEach(r => { const o = String(r.repo || '').split('/')[0]; if (/^[A-Za-z0-9-]{1,39}$/.test(o)) n[o] = (n[o] || 0) + 1; });
     const o = Object.keys(n).sort((x, y) => n[y] - n[x])[0] || '', kept = String(lsGet(OWNER) || '');
     return o || (/^[A-Za-z0-9-]{1,39}$/.test(kept) ? kept : ''); // 登録してあるリポジトリが無くなっても、前に覚えたユーザー名を使う（#16）
   }
-  // アプリの一覧：名前で絞りこみ、チェックで選ぶ。リポジトリを登録してあるものは、作る必要がないので選べない
-  const aiPicked = new Set();
-  function renderAiApps() {
-    const q = $('ai-find').value.trim().toLowerCase(), box = $('ai-apps'); box.textContent = '';
-    APPS.filter(a => !q || a.name.toLowerCase().includes(q) || a.id.includes(q)).forEach(a => {
-      const st = appState(a), done = st.k !== 'none';
-      const lb = document.createElement('label'); lb.className = 'pick';
-      const cb = document.createElement('input'); cb.type = 'checkbox'; cb.dataset.app = a.id; cb.checked = !done && aiPicked.has(a.id); cb.disabled = done;
-      cb.onchange = () => { if (cb.checked) aiPicked.add(a.id); else aiPicked.delete(a.id); };
-      const w = document.createElement('span'); w.className = 'grow';
-      const nm = document.createElement('b'); nm.textContent = a.name;
-      const bd = document.createElement('span'); bd.className = 'badge ' + st.k; bd.textContent = st.label; bd.style.marginLeft = '6px';
-      w.append(nm, bd);
-      if (done) { const n = document.createElement('div'); n.className = 'note'; n.textContent = 'リポジトリ ' + st.repos.join('・') + ' を登録してあります。このアプリの分は、そのまま使えます。' + (st.k === 'soon' ? '（トークンは、そのアプリの設定の「トークン」で登録します）' : ''); w.append(n); }
-      lb.append(cb, w); box.append(lb);
-    });
-    if (!box.children.length) { const p = document.createElement('p'); p.className = 'note'; p.textContent = 'この名前に合うアプリは、一覧にありません。探す欄の文字を変えてください。'; box.append(p); }
-    const og = ownerGuess();
-    $('ai-owner-auto').textContent = og ? 'GitHub のユーザー名：' + og + '（登録してあるリポジトリから）' : '';
-    $('ai-owner-auto').classList.toggle('hidden', !og); $('ai-owner-box').classList.toggle('hidden', !!og);
-  }
-  $('ai-find').oninput = renderAiApps;
-  $('ai-pick-all').onclick = () => { APPS.forEach(a => { if (appState(a).k === 'none') aiPicked.add(a.id); }); renderAiApps(); };
-  $('ai-pick-none').onclick = () => { aiPicked.clear(); renderAiApps(); };
-  renderAiApps();
-  // 依頼文を開いたとき、登録中のアプリがまだなら、選んだ状態にしておく
-  $('ai-repo-card').addEventListener('toggle', () => { if (!$('ai-repo-card').open) return; const a = curApp; if (a && appState(a).k === 'none') aiPicked.add(a.id); renderAiApps(); });
-  // 選んだアプリの分を、1つの依頼文にまとめる
-  $('ai-setup-make').onclick = () => {
-    const list = APPS.filter(a => aiPicked.has(a.id) && appState(a).k === 'none'), owner = ownerGuess() || $('ai-owner').value.trim();
-    if (!list.length) { notice('アプリを1つ以上選んでください。', true); return; }
-    if (!/^[A-Za-z0-9-]{1,39}$/.test(owner)) { notice('GitHub のユーザー名を入れてください。', true); return; }
-    $('ai-setup').value = [
-      list.map(a => `「${a.name}」`).join('') + 'のデータを置くリポジトリを、GitHub に作ってください。',
-      '',
-      '作るもの（どれも非公開）',
-      ...list.map(a => `- ${owner}/${a.repoName}：README.md に「${a.name}（https://kyunkyunpeachdisco-maker.github.io/${a.path}）のデータを置くリポジトリ」と1行書く`),
-      '',
-      '作り方',
-      '- 公開範囲：非公開（private）にする。公開にはしない',
-      '- 同じ名前のリポジトリがすでにあれば、作らずにそう知らせる',
-      '- 中身は README.md を1つだけ（空のリポジトリはブランチがなく、アプリが書き込めないため）',
-      '- CLAUDE.md は作らない（アプリが初めて保存するときに、データの説明を書いた CLAUDE.md を自分で作るため）',
-      ...list.map(a => `- gh が使えるなら：gh repo create ${owner}/${a.repoName} --private --add-readme`),
-      '',
-      'してはいけないこと',
-      '- トークン（Personal Access Token）の発行。GitHub にそのための仕組みがないので、ユーザーが行う',
-      '- トークンや API キーの値を会話で尋ねること',
-      '',
-      '作り終えたら、ユーザーに、キー・ターミナルの「アプリ」で、アプリの保存先を連携に加えるよう伝える（トークンで使うときは、そのアプリの設定の「トークン」で登録する。アプリごとの入口は次のとおり）',
-      ...list.map(a => `- ${a.name}：https://kyunkyunpeachdisco-maker.github.io/key-terminal/#setup?app=${a.id}（リポジトリ ${owner}/${a.repoName}）`),
-    ].join('\n');
-  };
-  $('ai-setup-copy').onclick = () => copy($('ai-setup').value);
 
   // fail：コピーできなかったときの次の手（文を画面に出さない所では、ほかの渡し方を言う）
   async function copy(text, fail) {

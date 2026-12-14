@@ -6,7 +6,7 @@
  */
 (function () {
   'use strict';
-  const APP_VERSION = 'master-25185c4';
+  const APP_VERSION = 'master-d9518bf';
   const { age, qrcode, sealBox } = window.KTVendor;
   const $ = id => document.getElementById(id);
   const el = (tag, cls, text) => { const e = document.createElement(tag); if (cls) e.className = cls; if (text != null) e.textContent = text; return e; };
@@ -196,7 +196,7 @@
   }
 
   // ---- 画面の切り替え ----
-  // メニュー（2026-12-13 の第4弾でタブの帯をやめた）：apps＝アプリ（GitHub 連携とアプリごとのカード）／keys＝登録してあるもの／share＝端末の引っ越し・控え／about＝説明
+  // メニュー（2026-12-13 の第4弾でタブの帯をやめた）：apps＝アプリ（GitHub 連携とアプリごとのカード）／keys＝登録してあるもの／share＝キーとトークンの持ち運び・控え／about＝説明
   // app は、アプリの設定画面（#app=<アプリ id>。項目の行を並べる）。item は、その項目の画面（#app=<アプリ id>&item=<項目>）。どちらもメニューでは「アプリ」の行をハイライトする
   // send は、受け取りのアドレスから開く専用の画面。メニューは出さない（#37）
   const VIEWS = ['apps', 'app', 'item', 'keys', 'share', 'about', 'send', 'check'];
@@ -788,7 +788,7 @@
     if (keyApp) keyMenu(keyApp);
     showBack();
   };
-  // アプリから来たときの［アプリに戻る］（「アプリ」の一覧・設定画面・項目の画面、「登録してあるもの」「端末の引っ越し・控え」に置く）
+  // アプリから来たときの［アプリに戻る］（「アプリ」の一覧・設定画面・項目の画面、「登録してあるもの」「キーとトークンの持ち運び・控え」に置く）
   let backApp = null;   // 戻り先のアプリ（#setup に app が付いていたとき）。設定画面の［{アプリ名}に戻る］に使う
   function showBack() {
     document.querySelectorAll('.back-link').forEach(x => { if (backUrl) x.href = backUrl; });
@@ -1244,8 +1244,8 @@
   $('bk-gen').onclick = () => { $('bk-pass').value = genPass(5); };
   $('bk-make').onclick = async () => {
     const pass = $('bk-pass').value.trim();
-    if (pass.length < 12) { notice('合言葉は12文字以上にしてください（［作る］でも作れます）。', true); return; }
-    if (!ledger.tokens.length && !ledger.keys.length) { notice('書き出すものがありません。メニューの「アプリ」でトークンかキーを登録してから、書き出してください。', true); return; }
+    if (pass.length < 12) { notice('合言葉は12文字以上にしてください（［合言葉を作る］でも作れます）。', true); return; }
+    if (!ledger.tokens.length && !ledger.keys.length) { notice('キーもトークンもまだ登録していないので、控えのファイルは作れません。メニューの「アプリ」でアプリを選んで登録してから、もう一度［控えのファイルを書き出す］を押してください。', true); return; }
     notice('暗号にしています…');
     try {
       const bytes = await seal(pack('backup', ledger.tokens.map(t => t.id), ledger.keys.map(k => k.id)), pass);
@@ -1254,12 +1254,12 @@
       document.body.appendChild(a); a.click(); a.remove(); setTimeout(() => URL.revokeObjectURL(a.href), 1000);
       $('bk-msg').textContent = `書き出しました（key-terminal-${today()}.age）。合言葉は、ファイルとは別の所に控えてください。`;
       notice('書き出しました。');
-    } catch (e) { notice('書き出せませんでした。ページを読み込み直してから、もう一度［書き出す］を押してください。', true); }
+    } catch (e) { notice('控えのファイルを書き出せませんでした。ページを読み込み直してから、もう一度［控えのファイルを書き出す］を押してください。', true); }
   };
   $('im-open').onclick = async () => {
     let text = $('im-text').value;
     const f = $('im-file').files[0];
-    if (f) { if (f.size > 2000000) { notice('ファイルが大きすぎます（2MB まで）。キー・ターミナルで書き出した、名前が .age で終わるファイルを選んでください。', true); return; } text = await f.text(); }
+    if (f) { if (f.size > 2000000) { notice('このファイルは大きすぎて読み込めません（2MB まで）。この画面で書き出した控えのファイル（key-terminal-日付.age）を選んでください。', true); return; } text = await f.text(); }
     await openInto(text, $('im-pass').value.trim(), $('im-result'));
     $('im-pass').value = '';
   };
@@ -1596,7 +1596,7 @@
       $('im-text').value = location.origin + location.pathname + h;
       history.replaceState(null, '', location.pathname + location.search);   // 暗号文を履歴に残さない
       show('share');
-      notice('暗号文を受け取りました。送った人から聞いた合言葉を入れて［読み込む］を押してください。');
+      notice('暗号文を受け取りました。送った人から聞いた合言葉を入れて［控えを読み込む］を押してください。');
       $('im-pass').focus();
       return;
     }

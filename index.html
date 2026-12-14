@@ -355,6 +355,28 @@
     </div>
   </section>
 
+  <!-- 確かめ用（一時的）：保存先を作る仕組みを実機で確かめる画面。メニューには出さず、アドレスの最後に #create-check を付けたときだけ開く。確かめ終わったら外す -->
+  <section id="view-check" class="hidden">
+    <h2>保存先を作る仕組みの確かめ</h2>
+    <div class="card">
+      <p>この画面は、保存先を作る仕組みを確かめるためだけの、一時的な画面です。確かめ終わったら、次の版で外します。</p>
+      <p id="ck-link"></p>
+      <p>ボタンを押すと、あなたの GitHub に、確かめ用の非公開のリポジトリを1つ作ります。どちらのリポジトリも、確かめが済んだら消します。</p>
+    </div>
+    <div class="card">
+      <h2>1. 空で作る</h2>
+      <p>key-terminal-check-blank を、空で作ります。</p>
+      <button id="ck-blank" class="primary">空で作る</button>
+      <div id="ck-blank-out"></div>
+    </div>
+    <div class="card">
+      <h2>2. ひな形から作る</h2>
+      <p>key-terminal-check-template を、ドライブワイプのひな形（drive-wipe-data-template）から作ります。</p>
+      <button id="ck-template" class="primary">ひな形から作る</button>
+      <div id="ck-template-out"></div>
+    </div>
+  </section>
+
   <!-- 説明 -->
   <section id="view-about" class="hidden">
     <h2>説明</h2>

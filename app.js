@@ -6,7 +6,7 @@
  */
 (function () {
   'use strict';
-  const APP_VERSION = 'master-a16bdd0';
+  const APP_VERSION = 'master-451c493';
   const { age, qrcode, sealBox } = window.KTVendor;
   const $ = id => document.getElementById(id);
   const el = (tag, cls, text) => { const e = document.createElement(tag); if (cls) e.className = cls; if (text != null) e.textContent = text; return e; };
@@ -161,7 +161,7 @@
   // メニュー（2026-12-13 の第4弾でタブの帯をやめた）：apps＝アプリ（GitHub 連携とアプリごとのカード）／keys＝登録してあるもの／share＝端末の引っ越し・控え／about＝説明
   // app は、アプリの設定画面（#app=<アプリ id>。項目の行を並べる）。item は、その項目の画面（#app=<アプリ id>&item=<項目>）。どちらもメニューでは「アプリ」の行をハイライトする
   // send は、受け取りのアドレスから開く専用の画面。メニューは出さない（#37）
-  const VIEWS = ['apps', 'app', 'item', 'keys', 'share', 'about', 'send'];
+  const VIEWS = ['apps', 'app', 'item', 'keys', 'share', 'about', 'send', 'check'];
   const OLD_VIEWS = { status: 'apps', setup: 'apps', transfer: 'share' };   // 前のタブの名前（#status など）で開かれたとき
   const MENU_OF = { apps: 'apps', app: 'apps', item: 'apps', keys: 'keys', share: 'share', about: 'about' };
   let curApp = null;   // 設定画面で開いているアプリ
@@ -1522,10 +1522,72 @@
     } catch (e) { end('送れませんでした。受け取る画面で、もう一度アドレスを出してもらってください。', true); }
   };
 
+  // ---- 確かめ用（一時的）：保存先を作る仕組みを実機で確かめる（#create-check。メニューには出さない。確かめ終わったら外す） ----
+  const CHECK_TEMPLATE = 'kyunkyunpeachdisco-maker/drive-wipe-data-template';
+  const CHECKS = {
+    blank: { name: 'key-terminal-check-blank', out: 'ck-blank-out', btn: 'ck-blank' },
+    template: { name: 'key-terminal-check-template', out: 'ck-template-out', btn: 'ck-template' }
+  };
+  const checkLogin = () => String((ledger.link || {}).login || '');
+  function openCheck() {
+    show('check');
+    const on = linkOn() && /^[A-Za-z0-9-]+$/.test(checkLogin());
+    $('ck-link').textContent = on ? `連携している GitHub：${checkLogin()}` : '先に GitHub と連携してください。連携は、メニューの「アプリ」の画面の上の「GitHub 連携」でします。';
+    Object.values(CHECKS).forEach(c => { $(c.btn).disabled = !on; });
+  }
+  function checkLinks(box, repo, withActions) {
+    const p = el('p'), add = (text, path) => { const x = el('a', '', text); x.href = `https://github.com/${repo}${path}`; x.target = '_blank'; x.rel = 'noopener'; p.append(x, document.createTextNode('　')); };
+    add('作ったリポジトリを開く', '');
+    if (withActions) add('Actions の画面を開く', '/actions');
+    add('消す画面（Settings）を開く', '/settings');
+    box.appendChild(p);
+  }
+  async function checkInLink(box, repo) {
+    let ok = await refreshLinkRepos();
+    let inLink = ok && linkRepos().some(x => sameRepo(x.repo, repo));
+    if (ok && !inLink) { await new Promise(r => setTimeout(r, 5000)); ok = await refreshLinkRepos(); inLink = ok && linkRepos().some(x => sameRepo(x.repo, repo)); }
+    box.appendChild(el('p', '', !ok ? '連携のリポジトリを読めませんでした。少し待ってから、下の［連携を読み直す］を押してください。'
+      : inLink ? 'キー・ターミナルの連携に、自動で入りました。' : 'キー・ターミナルの連携には、まだ入っていません。少しあとで［連携を読み直す］を押して、もう一度確かめてください。'));
+    return ok;
+  }
+  async function runCheck(kind) {
+    const c = CHECKS[kind], box = $(c.out), btn = $(c.btn), login = checkLogin();
+    if (!linkOn() || !/^[A-Za-z0-9-]+$/.test(login)) return;
+    const repo = `${login}/${c.name}`, desc = 'キー・ターミナルの確かめ用（確かめたら消す）';
+    btn.disabled = true; box.textContent = ''; box.appendChild(el('p', 'note', '作っています…'));
+    let r = null, j = {};
+    try {
+      r = kind === 'template'
+        ? await ghSend('POST', `/repos/${CHECK_TEMPLATE}/generate`, secrets.link, { owner: login, name: c.name, private: true, description: desc })
+        : await ghSend('POST', '/user/repos', secrets.link, { name: c.name, private: true, auto_init: true, description: desc });
+      try { j = await r.json() || {}; } catch (e) { j = {}; }
+    } catch (e) { r = null; }
+    box.textContent = '';
+    if (!r) { box.appendChild(el('p', 'warn', 'GitHub と通信できませんでした。通信を確かめてから、もう一度押してください。')); btn.disabled = false; return; }
+    const exists = r.status === 422 && (Array.isArray(j.errors) ? j.errors : []).some(e => /already exists/i.test(String((e && e.message) || '')));
+    if (r.status === 201) box.appendChild(el('p', '', `作れました（GitHub の応答 ${r.status}）。`));
+    else if (exists) box.appendChild(el('p', 'warn', `${c.name} は、すでにあります（GitHub の応答 ${r.status}）。消してから、もう一度押してください。`));
+    else {
+      box.appendChild(el('p', 'warn', `作れませんでした（GitHub の応答 ${r.status}）。下の GitHub の説明を、そのまま Muse に伝えてください。`));
+      box.appendChild(el('p', 'note', `GitHub の説明：${String(j.message || '（説明なし）').slice(0, 300)}`));
+      btn.disabled = false; return;
+    }
+    await checkInLink(box, repo);
+    const re = el('button', 'small', '連携を読み直す');
+    re.onclick = async () => { re.disabled = true; const out = el('div'); box.insertBefore(out, re); await checkInLink(out, repo); re.disabled = false; };
+    box.appendChild(re);
+    checkLinks(box, repo, kind === 'template');
+    if (kind === 'template') box.appendChild(el('p', 'note', 'このリポジトリには、毎日・毎週動くワークフローが入っています。確かめ終わったら、その日のうちに消してください。'));
+    box.appendChild(el('p', 'note', 'この画面の結果を、そのまま Muse に伝えてください。'));
+  }
+  $('ck-blank').onclick = () => runCheck('blank');
+  $('ck-template').onclick = () => runCheck('template');
+
   // ---- 入口（アドレスの # で始める） ----
   function route() {
     const h = location.hash;
     if (h.startsWith('#s=')) { enterSend(h.slice(1)); return; }
+    if (h === '#create-check') { openCheck(); return; }   // 確かめ用（一時的）
     if (h === '#send') { history.replaceState(null, '', location.pathname + location.search); openSendPaste(); return; }
     if (h.startsWith('#receive')) {
       const p = new URLSearchParams(h.split('?')[1] || '');
@@ -1558,7 +1620,7 @@
     }
     if (!h || h === '#') { if (!$('view-app').classList.contains('hidden') || !$('view-item').classList.contains('hidden')) backToList(); return; }   // ブラウザの戻るで一覧へ
     const v = h.slice(1);
-    if (v !== 'app' && v !== 'item' && (VIEWS.includes(v) || OLD_VIEWS[v])) show(OLD_VIEWS[v] || v);
+    if (v !== 'app' && v !== 'item' && v !== 'check' && (VIEWS.includes(v) || OLD_VIEWS[v])) show(OLD_VIEWS[v] || v);
   }
   window.addEventListener('hashchange', route);
 

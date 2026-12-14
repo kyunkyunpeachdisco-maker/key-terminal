@@ -6,7 +6,7 @@
  */
 (function () {
   'use strict';
-  const APP_VERSION = 'master-6fc0abf';
+  const APP_VERSION = 'master-791e2b4';
   const { age, qrcode, sealBox } = window.KTVendor;
   const $ = id => document.getElementById(id);
   const el = (tag, cls, text) => { const e = document.createElement(tag); if (cls) e.className = cls; if (text != null) e.textContent = text; return e; };
@@ -33,8 +33,11 @@
       roles: { 'owner-rw': 'honkowa-soup', 'friend-ro': 'honkowa-soup-friends' },
       services: ['gemini', 'groq'],
       // 友達への招待リンク（読むだけ）。アプリの #i= の受け口と同じ形（{ r: リポジトリ, t: トークン, n: 名前 }）で作る
+      // can：友達にできること。warn：リンクで読めるもの（{repo} はリポジトリ名）。after：渡すのをやめたあと、友達の端末に残るもの。止め方の文は3アプリ共通（renderInvite）
       invite: { hash: 'i', what: '問題集', nameLabel: '問題集の名前（友達の画面に出ます）',
-                warn: '招待リンクを知っている人は誰でも、問題集（答えを含む）を読めます。渡すのをやめたいときは、GitHub でこのトークンを削除してください（リンクが使えなくなります）。トークンの期限が切れたときも、リンクは使えなくなります。',
+                can: '友達は、リンクを開くと、本当にあった怖いスープの一覧で、あなたの問題集の問題を遊べます。友達ができるのは遊ぶことだけで、問題の追加は、共同編集者に招待した友達だけができます。',
+                warn: 'リンクを知っている人は誰でも、{repo} の問題集を、答えも含めてすべて読めます。',
+                after: '友達の端末には、読み込み済みの問題が残ります。新しく足した問題は、友達に届かなくなります。',
                 collab: '問題を追加できる招待は、本当にあった怖いスープの中で作ります。共同編集者に招待した友達は、自分の GitHub アカウントで問題を追加します。' },
       // キーごとの使い道（#18）。need：必須か任意か（いつ要るか）
       keyUse: { gemini: { need: 'AI が審判のとき（AI と遊ぶとき）は必須', what: 'AI の審判に使います。' },
@@ -42,7 +45,12 @@
       keyNone: '人どうしで遊ぶ（誰か1人が出題者になる）ときは、API キーを登録しなくても遊べます。',
       legacy: { repo: 'honkowa-soup-data-repo', token: 'honkowa-soup-github-pat', keys: { gemini: 'honkowa-soup-gemini-api-key', groq: 'honkowa-soup-groq-api-key' } } },
     { id: 'drive-wipe', name: 'ドライブワイプ', path: 'drive-wipe/', repoName: 'drive-wipe-data',
-      roles: { 'owner-rw': 'drive-wipe' }, services: ['gemini', 'youtube', 'gtts'],
+      roles: { 'owner-rw': 'drive-wipe', 'friend-ro': 'drive-wipe-friends' }, services: ['gemini', 'youtube', 'gtts'],
+      // 友達への招待リンク（読むだけ）。ドライブワイプの #i= の受け口（見る画面だけ。書き込みは止める）と同じ形で作る。リポジトリを丸ごと渡す（2026-12-14 Inoue 判断）
+      invite: { hash: 'i', what: '台本', nameLabel: '台本の持ち主として出す名前（友達の画面に出ます）',
+                can: '友達は、リンクを開くと、ドライブワイプの台本の一覧で、あなたの台本を選んで、声つきで再生できます。友達ができるのは見ることだけで、台本づくりと保存は、あなたの画面でだけできます。',
+                warn: 'リンクを知っている人は誰でも、{repo} の中身をすべて読めます。台本と声のほかに、台本のもとにした記事の写し、キャラクターの設定、アバターのモデル、これまでの変更の履歴も読めます。',
+                after: '友達の端末には、取り込み済みの声が残ります。台本は毎回このリポジトリから読むので、トークンを削除すると、友達は台本を選べなくなります。' },
       // Actions の Secret の行は、保存先の Actions がキーを読むアプリだけに出す（第5弾。怖いスープの保存先には Actions がないので出さない）
       secret: '保存先の Actions が、台本の材料にする動画を記録するときに、Gemini と YouTube Data API のキーを読みます。',
       secretKeys: ['gemini', 'youtube'],   // Secret として送れるキー（watch-video.yml が読む GEMINI_API_KEY・YOUTUBE_API_KEY）
@@ -53,7 +61,12 @@
                 gtts: { need: '任意', what: '読み上げを Google Cloud の声にするときだけ使います。' } },
       legacy: { repo: 'drive-wipe-data-repo', token: 'drive-wipe-github-pat', keys: { gemini: 'drive-wipe-gemini-api-key', youtube: 'drive-wipe-yt-api-key', gtts: 'drive-wipe-gtts-api-key' } } },
     { id: 'stock-defense', name: 'Stock Defenders', path: 'stock-defense/', repoName: 'stock-defense-data',
-      roles: { 'owner-rw': 'stock-defense' }, services: [],
+      roles: { 'owner-rw': 'stock-defense', 'friend-ro': 'stock-defense-friends' }, services: [],
+      // 友達への招待リンク（読むだけ）。Stock Defenders の #i= の受け口（対局の記録を見る）と同じ形で作る
+      invite: { hash: 'i', what: '対局の記録', nameLabel: '記録の持ち主として出す名前（友達の画面に出ます）',
+                can: '友達は、リンクを開くと、Stock Defenders の「対局の記録を見る」で、あなたの記録を選んで、1手ずつ見られます。友達ができるのは見ることだけで、記録を書き込めるのは、あなたの保存先のトークンだけです。',
+                warn: 'リンクを知っている人は誰でも、{repo} の対局の記録をすべて読めます。記録には、遊んだ人の名前と、記録を保存した端末の名前も入っています。',
+                after: '友達は記録を開くたびにこのリポジトリから読むので、トークンを削除すると、友達は記録を選べなくなります。' },
       legacy: { repo: 'stock-defense-data-repo', token: 'stock-defense-github-pat', keys: {} } },
     { id: 'joining-the-living-dead', name: 'Joining the Living Dead', path: 'joining-the-living-dead/', repoName: 'joining-the-living-dead-work',
       roles: { 'owner-rw': 'joining-the-living-dead' }, services: [],
@@ -850,10 +863,14 @@
     if (!$('iv-token-exp').value) $('iv-token-exp').value = addDays(90);
     const ts = $('iv-token-state'); ts.textContent = ''; if (t) ts.appendChild(badge(stateOf(t.expires)));
     $('iv-name-label').textContent = a.invite.nameLabel;
+    if ($('iv-name').dataset.app !== a.id) { $('iv-name').value = ''; $('iv-name').dataset.app = a.id; }   // ほかのアプリの名前を持ち越さない
     if (!$('iv-name').value) $('iv-name').value = r.split('/')[0] || ownerGuess() || '';
     $('iv-need').classList.toggle('hidden', !!t);
     $('iv-form').classList.toggle('hidden', !t);
-    $('iv-warn').textContent = a.invite.warn;
+    $('iv-can').textContent = a.invite.can;
+    $('iv-warn').textContent = a.invite.warn.replace('{repo}', r) + '渡した全員が、同じトークンを使います。';
+    $('iv-stop-name').textContent = a.roles['friend-ro'];
+    $('iv-after').textContent = a.invite.after + 'キー・ターミナルの「登録してあるもの」で消すのは、この端末の登録だけで、渡したリンクは使えたままです。';
     $('iv-collab').textContent = a.invite.collab || '';
     $('iv-collab').classList.toggle('hidden', !a.invite.collab);
     $('iv-share').classList.toggle('hidden', !navigator.share);

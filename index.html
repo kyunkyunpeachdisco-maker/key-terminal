@@ -133,6 +133,7 @@
     <div id="su-invite" class="card">
       <select id="iv-app" class="hidden" aria-hidden="true" tabindex="-1"></select>
       <p id="iv-what"></p>
+      <p id="iv-can"></p>
       <p>リンクには、友達に渡す用のトークンが入ります。あなたの GitHub 連携は、この端末の中だけで使います。</p>
       <div id="iv-norepo" class="hidden"></div>
       <div id="iv-steps">
@@ -168,6 +169,8 @@
           </div>
         </div>
         <p id="iv-warn" class="note"></p>
+        <p class="note">渡すのをやめるときは、<a id="iv-pats" href="https://github.com/settings/personal-access-tokens" target="_blank" rel="noopener">GitHub のトークンの一覧</a>で、このトークン（<code id="iv-stop-name"></code>）を削除してください。削除すると、渡した全員のリンクがすぐに使えなくなります。トークンの期限が切れたときも同じです。続けて渡すときは、トークンを発行し直してここに登録し、新しいリンクを作って送り直してください。</p>
+        <p id="iv-after" class="note"></p>
         <p id="iv-collab" class="note hidden"></p>
       </div>
     </div>

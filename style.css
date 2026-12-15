@@ -114,3 +114,5 @@ input[type=radio] { width: 18px; height: 18px; flex: none; }
 #st-own { margin-top: 14px; }
 #st-own > summary { cursor: pointer; font-weight: bold; }
 #st-own[open] > summary { margin-bottom: 8px; }
+#st-other .row { margin: 6px 0; }
+#st-other .grow { overflow-wrap: anywhere; }

@@ -6,7 +6,7 @@
  */
 (function () {
   'use strict';
-  const APP_VERSION = 'master-de3c346';
+  const APP_VERSION = 'master-fd1ff11';
   const { age, qrcode, sealBox } = window.KTVendor;
   const $ = id => document.getElementById(id);
   const el = (tag, cls, text) => { const e = document.createElement(tag); if (cls) e.className = cls; if (text != null) e.textContent = text; return e; };
@@ -83,6 +83,8 @@
   const LINK_RETURN = 'key-terminal-link-return';
   // 保存先の画面の［非公開で … を作る］：storeMsg＝画面に残す知らせ { app, kind:'pick'|'noperm', made }、storeBusy＝作っている途中
   let storeMsg = null, storeBusy = false;
+  // 保存先の画面の［GitHub 連携の欄へ移る］から連携に行ったアプリの id。連携が済んだら、そのアプリの保存先の画面へ戻す（F-1）。ほかの画面へ移ったら忘れる
+  let linkFrom = null;
 
   // ---- 保存 ----
   const LEDGER = 'key-terminal-ledger', SECRETS = 'key-terminal-secrets', DEVICE = 'key-terminal-device';
@@ -212,6 +214,7 @@
   }
   function show(v) {
     VIEWS.forEach(x => $('view-' + x).classList.toggle('hidden', x !== v));
+    if (v !== 'apps') linkFrom = null;   // 連携のあとに保存先の画面へ戻すのは、連携の欄にいる間だけ（F-1）
     const cur = MENU_OF[v];
     document.querySelectorAll('#menu button').forEach(b => {
       const on = b.dataset.view === cur;
@@ -235,7 +238,7 @@
   document.addEventListener('keydown', e => { if (e.key === 'Escape' && !$('menu').classList.contains('hidden')) { menuOpen(false); $('menu-btn').focus(); } });
   document.querySelectorAll('#menu button').forEach(b => { b.onclick = () => {
     if (location.hash.startsWith('#app=')) setHash('', null);   // 設定画面を閉じる
-    setupSvc = null; $('setup-msg').classList.add('hidden');
+    setupSvc = null; linkFrom = null; $('setup-msg').classList.add('hidden');
     show(b.dataset.view);
   }; });
 
@@ -417,11 +420,11 @@
       const tok = ownTokenOf(a), tokOk = tok && stateOf(tok.expires).cls !== 'bad';
       box.appendChild(el('p', '', tokOk ? '今は、登録したトークンで保存しています。連携で保存したいときは、「連携とアプリの設定」の画面の上の「GitHub 連携」で連携してください。' : '保存するには、先に GitHub と連携してください。連携は、「連携とアプリの設定」の画面の上の「GitHub 連携」でします。'));
       const go = el('button', 'small', 'GitHub 連携の欄へ移る');
-      go.onclick = () => { if (location.hash.startsWith('#app=')) setHash('', null); show('apps'); $('link-status').scrollIntoView({ block: 'start' }); };
+      go.onclick = () => { if (location.hash.startsWith('#app=')) setHash('', null); show('apps'); linkFrom = a.id; $('link-status').scrollIntoView({ block: 'start' }); };
       box.appendChild(go);
       return;
     }
-    if (l) { box.appendChild(el('p', '', l.push ? '連携で、記録や作品を保存できます。' : '連携で、このリポジトリを読めます。保存するには、このリポジトリに書き込める連携が要ります。')); return; }
+    if (l) { box.appendChild(el('p', '', l.push ? '連携で、記録や作品を保存できます。' : '連携で、このリポジトリを読めます。保存するには、このリポジトリに書き込める連携が要ります。')); storeOther(a, box); return; }
     // ターミナルが作る（GitHub App の「Repository creation」）。作れないときの受け皿として、自分で作る手順を下に畳んで残す
     const msg = storeMsg && storeMsg.app === a.id ? storeMsg : null;
     box.appendChild(el('p', '', `保存先のリポジトリ（${a.repoName}）を、あなたの GitHub に非公開で作ります。作ると、そのままこのアプリの保存先になります。`));
@@ -452,6 +455,34 @@
     re.onclick = async () => { re.disabled = true; const ok = await refreshLinkRepos(); re.disabled = false; renderStatus(); if (ok && linkRepoOf(a)) { notice(`${a.name} の保存先を、連携で使えるようになりました。`); showBack(); } };
     own.appendChild(re);
     own.appendChild(el('p', 'note', 'この画面に戻ってこなかったときは、［連携が届くリポジトリを読み直す］を押してください。'));
+    storeOther(a, box);
+  }
+  // 「別のリポジトリを保存先にする」（F-2）：連携が届いて書き込めるリポジトリのうち、ほかのアプリの保存先になっていないものから選ぶ。名前は打たせない
+  function storeOther(a, box) {
+    const cur = (ledger.repos.find(r => r.app === a.id) || {}).repo || '';
+    const others = ledger.repos.filter(r => r.app !== a.id).map(r => r.repo);
+    const list = linkRepos().filter(x => x.push && !sameRepo(x.repo, cur) && !others.some(o => sameRepo(o, x.repo)));
+    const d = el('details'); d.id = 'st-other';
+    d.appendChild(el('summary', '', '別のリポジトリを保存先にする'));
+    d.appendChild(el('p', '', '前から別の名前のリポジトリを使っているときは、ここで選べます。ここに並ぶのは、連携で書き込めて、ほかのアプリの保存先になっていないリポジトリです。保存先を替えても、前の保存先の中身はそのまま残ります。'));
+    list.forEach(x => {
+      const row = el('div', 'row');
+      row.appendChild(el('span', 'grow', x.repo));
+      const b = el('button', 'small', 'このリポジトリを保存先にする');
+      b.onclick = () => {
+        const oldNote = oldStoreNote(setStore(x.repo, a.id)); save(); renderStatus();
+        notice(`${x.repo} を${a.name}の保存先にしました。${oldNote}`); showBack();
+      };
+      row.appendChild(b); d.appendChild(row);
+    });
+    const lp = el('p'), pa = el('a', '', 'キー・ターミナルの GitHub App で、保存先を選ぶ画面');
+    pickLink(a, pa);
+    lp.append(document.createTextNode(list.length ? '一覧に無いリポジトリは、' : '選べるリポジトリは、'), pa, document.createTextNode('で連携に加えると、ここに並びます。'));
+    d.appendChild(lp);
+    const re = el('button', 'small', '連携が届くリポジトリを読み直す');
+    re.onclick = async () => { re.disabled = true; await refreshLinkRepos(); re.disabled = false; renderStatus(); const o = $('st-other'); if (o) o.open = true; };
+    d.appendChild(re);
+    box.appendChild(d);
   }
   // 保存先を選ぶ画面（GitHub App のインストール画面）へのリンク。戻ったとき、どのアプリの途中だったかが分かるようにする
   function pickLink(a, link) {
@@ -822,6 +853,8 @@
     if ((role === 'friend-ro' || role === 'friend-rw') && a.invite) sec = 'invite';
     else if (secret && a.secret) sec = 'secret';
     else if (service && a.services.includes(service)) sec = 'key';
+    // 自分用（owner-rw）は、連携していなくて自分用のトークンを登録してある人だけトークンの画面。初めての人と連携している人は保存先の画面（F-1）
+    else if (role === 'owner-rw') sec = !linkOn() && ownTokenOf(a) ? 'token' : 'store';
     else if (role) sec = 'token';
     setHash(appHash(a, sec), null);
     prepApp(a);
@@ -1049,8 +1082,12 @@
     if (login) lsSet(OWNER, login);
     $('lk-wait').classList.add('hidden');
     await refreshLinkRepos();
-    notice(`GitHub の ${login} と連携しました。`);
     renderLink();
+    const back = linkFrom && appById(linkFrom); linkFrom = null;
+    if (back && !$('view-apps').classList.contains('hidden')) {
+      setHash(appHash(back, 'store'), null); prepApp(back); openItem('store');
+      notice(`GitHub の ${login} と連携しました。${back.name}の保存先の画面に戻りました。`);
+    } else notice(`GitHub の ${login} と連携しました。`);
   }
   function dropLink() { delete ledger.link; delete ledger.linkRepos; delete secrets.link; save(); }
   // 保存先を選ぶ画面（GitHub）から戻ったとき、どのアプリの登録の途中だったかを覚えておく（同じタブで開くので sessionStorage が残る）

@@ -27,7 +27,7 @@
   </div>
   <!-- メニュー（2026-12-13 の第4弾でタブの帯をやめた）。今いる場所の行をハイライトし、aria-current を付ける（「今ここ」の印は第5弾で外した） -->
   <nav id="menu" class="hidden" aria-label="メニュー">
-    <button data-view="apps"><span class="name">アプリ</span><span class="desc">GitHub 連携と、アプリごとの設定です。</span></button>
+    <button data-view="apps"><span class="name">連携とアプリの設定</span><span class="desc">GitHub との連携と、アプリごとの保存先やキーを設定します。</span></button>
     <button data-view="keys"><span class="name">登録してあるもの</span><span class="desc">登録したキーとトークンの一覧（期限つき）です。</span></button>
     <button data-view="share"><span class="name">キーとトークンの持ち運び・バックアップ</span><span class="desc">ほかの端末や AI のブラウザへ送り、バックアップも取ります。</span></button>
     <button data-view="about"><span class="name">説明</span><span class="desc">このページの説明です。</span></button>
@@ -67,20 +67,20 @@
         <button id="lk-drop" class="small">この端末の連携をやめる</button>
       </div>
     </div>
-    <h2>アプリ</h2>
+    <h2>アプリごとの設定</h2>
     <p id="apps-note" class="note"></p>
     <div id="app-cards"></div>
-    <p class="back-row hidden"><a class="back-link">アプリに戻る</a></p>
+    <p class="back-row hidden"><a class="back-link">元のページに戻る</a></p>
   </section>
 
   <!-- アプリの設定画面（#app=<アプリ id>）。そのアプリにある項目を行で並べ、押すと項目の画面（#app=<id>&item=<項目>）へ移る -->
   <section id="view-app" class="hidden">
-    <button id="ap-list" class="small">‹ アプリの一覧に戻る</button>
+    <button id="ap-list" class="small">‹ 連携とアプリの設定に戻る</button>
     <div class="head"><h2 id="ap-title"></h2><span id="ap-badge"></span></div>
     <p id="ap-intro"></p>
     <p id="ap-nokey" class="hidden">このアプリは、API キーを登録しなくても全部の機能を使えます。</p>
     <div id="ap-rows" class="rows"></div>
-    <p class="back-row hidden"><a class="back-link" id="ap-back-link">アプリに戻る</a></p>
+    <p class="back-row hidden"><a class="back-link" id="ap-back-link">元のページに戻る</a></p>
   </section>
 
   <!-- 項目の画面（保存先・API キー・Actions の Secret・招待リンク・トークン）。開いている項目のカードだけを出す -->
@@ -218,16 +218,16 @@
       <button id="su-save-token" class="primary">トークンを登録する</button>
       <p class="note">トークンは、このアプリの保存先のリポジトリだけに効くものを発行してください。ほかの端末でも使うときは、端末ごとに発行するか、「キーとトークンの持ち運び・バックアップ」で送ってください。</p>
     </div>
-    <p class="back-row hidden"><a class="back-link">アプリに戻る</a></p>
+    <p class="back-row hidden"><a class="back-link">元のページに戻る</a></p>
   </section>
 
   <!-- 登録してあるもの（期限つきの一覧、前の形式の値の取り込み、AI に知らせる文） -->
   <section id="view-keys" class="hidden">
     <h2>登録してあるもの</h2>
-    <p class="note">登録したトークンとキーと、その期限です。登録は、「アプリ」でアプリを選んでからします。</p>
+    <p class="note">登録したトークンとキーと、その期限です。登録は、「連携とアプリの設定」でアプリを選んでからします。</p>
     <div class="card">
       <p class="note">期限は GitHub から読み戻せないので、ここに書いておくメモです。期限の横の鉛筆のボタンで、日付を書いたり直したりできます。同じ期限で発行したものは、［期限をまとめて書く］で一度に書けます。</p>
-      <p class="note">GitHub 連携が使えなくなったときは、「アプリ」の画面の上で［この端末の連携をやめる］を押してから、もう一度連携してください。連携の様子も、そこで確かめられます。</p>
+      <p class="note">GitHub 連携が使えなくなったときは、「連携とアプリの設定」の画面の上で［この端末の連携をやめる］を押してから、もう一度連携してください。連携の様子も、そこで確かめられます。</p>
       <div id="expiry-list"></div>
       <div id="retired-notes"></div>
     </div>
@@ -245,24 +245,24 @@
       <textarea id="ai-status" readonly rows="10"></textarea>
       <button id="ai-status-copy">文をコピー</button>
     </details>
-    <p class="back-row hidden"><a class="back-link">アプリに戻る</a></p>
+    <p class="back-row hidden"><a class="back-link">元のページに戻る</a></p>
   </section>
 
   <!-- キーとトークンの持ち運び・バックアップ（ほかの端末へ送る・AI のブラウザへ送る・ファイルにバックアップを取る・この端末の呼び名。送る画面は、受け取りのアドレスから開く専用の画面。#37） -->
   <section id="view-share" class="hidden">
     <h2>キーとトークンの持ち運び・バックアップ</h2>
     <p>この端末に登録したキーとトークンを、自分のほかの端末や、AI に操作を任せているブラウザへ送ります。ファイルにバックアップを取ることもできます。送っても、この端末の登録はそのまま残ります。</p>
-    <p class="back-row hidden"><a class="back-link">アプリに戻る</a></p>
+    <p class="back-row hidden"><a class="back-link">元のページに戻る</a></p>
     <div class="card">
       <h2>自分のほかの端末へ送る</h2>
-      <p>GitHub 連携だけで使っているとき（API キーもトークンも登録していないとき）は、送るものがありません。新しい端末で「アプリ」を開き、［GitHub と連携する］を押せば、同じ保存先が使えます。</p>
+      <p>GitHub 連携だけで使っているとき（API キーもトークンも登録していないとき）は、送るものがありません。新しい端末で「連携とアプリの設定」を開き、［GitHub と連携する］を押せば、同じ保存先が使えます。</p>
       <p>キーとトークンを登録してある端末を「前の端末」、これから使う端末を「新しい端末」と呼びます。2台とも手元に置いて進めてください。</p>
       <ol>
         <li><b>新しい端末</b>でこの画面を開き、［受け取りを始める］を押します。アドレスと QR が出ます。</li>
         <li><b>前の端末</b>で、その QR を読み取るか、アドレスを開きます。送る画面が出ます。</li>
         <li><b>前の端末</b>の送る画面で、［全部選ぶ］を押してから［送る］を押します。</li>
         <li><b>新しい端末</b>に「取り込みました」と出たら、送り終わりです。前の端末の登録は、そのまま残っています。</li>
-        <li><b>新しい端末</b>の「アプリ」の画面で、［GitHub と連携する］を押します。連携は端末ごとにします。連携すると、前の端末と同じ保存先がそのまま使えます。</li>
+        <li><b>新しい端末</b>の「連携とアプリの設定」の画面で、［GitHub と連携する］を押します。連携は端末ごとにします。連携すると、前の端末と同じ保存先がそのまま使えます。</li>
       </ol>
       <button id="rv-start" class="primary">受け取りを始める</button>
       <div id="rv-box" class="hidden">
@@ -275,7 +275,7 @@
         </div>
       </div>
       <p id="rv-state" class="note"></p>
-      <p id="rv-back" class="hidden"><a id="rv-back-link">アプリに戻る</a></p>
+      <p id="rv-back" class="hidden"><a id="rv-back-link">元のページに戻る</a></p>
     </div>
     <div class="card">
       <h2>AI のブラウザへ送る</h2>
@@ -306,7 +306,7 @@
       <ol>
         <li>ファイルを選ぶか、暗号文を貼ります。</li>
         <li>書き出したときの合言葉を入れて、［バックアップを読み込む］を押します。</li>
-        <li>GitHub 連携も消えているときは、「アプリ」の画面で［GitHub と連携する］を押します。</li>
+        <li>GitHub 連携も消えているときは、「連携とアプリの設定」の画面で［GitHub と連携する］を押します。</li>
       </ol>
       <label>ファイル
         <input id="im-file" type="file" accept=".age,.txt,text/plain">
@@ -387,7 +387,7 @@
       <h2>キー・ターミナルとは</h2>
       <p>このサイトのアプリ（本当にあった怖いスープ・ドライブワイプ・Stock Defenders など）で使う、GitHub 連携と API キーを、1か所で扱うページです。</p>
       <p>アプリの記録や作品は、あなたの GitHub のリポジトリに保存します。はじめに、このページで GitHub と1回連携します。そのあと、アプリの設定の「保存先」で、保存先のリポジトリを非公開で作ります。作ったリポジトリは、そのままアプリの保存先になります。</p>
-      <p>メニューの「アプリ」でアプリを選ぶと、そのアプリで使う項目（保存先やトークンなど）を、項目ごとに設定できます。</p>
+      <p>メニューの「連携とアプリの設定」でアプリを選ぶと、そのアプリで使う項目（保存先やトークンなど）を、項目ごとに設定できます。</p>
       <p>GitHub 連携は、連携した端末のブラウザの中で使います。自分のほかの端末で使うときは、その端末でこのページを開いて、もう一度連携します。</p>
       <p>トークンを使うのは、次の2つのときです。1つは、友達に、アプリのデータを読むだけで見せるときです。もう1つは、AI に操作を任せているブラウザで、アプリに保存させるときです。そのブラウザでは連携を使わないので、トークンを登録して送ります。</p>
       <h2>値の置き場所</h2>
@@ -395,7 +395,7 @@
         <li>トークンやキーの値は、この端末のブラウザの中に置きます。値が端末の外に出るのは、GitHub に使うときと、あなたが送ると決めたときだけです。ほかの端末へは、暗号にしてから送ります。</li>
         <li>ここで登録したものを読めるのは、このサイト（<code>kyunkyunpeachdisco-maker.github.io</code>）のアプリです。ブラウザの保存は、サイトごとに分かれています。</li>
         <li>ブラウザの保存は、しばらく開かないと消えることがあります（iPhone の Safari は7日）。バックアップは、メニューの「キーとトークンの持ち運び・バックアップ」で、ファイルに書き出して取ってください。</li>
-        <li>バックアップに入るのは、登録したキーとトークンです。GitHub 連携が消えたときは、「アプリ」でもう一度連携してください。</li>
+        <li>バックアップに入るのは、登録したキーとトークンです。GitHub 連携が消えたときは、「連携とアプリの設定」でもう一度連携してください。</li>
       </ul>
       <h2>キーとトークンの持ち運び</h2>
       <p>登録したトークンやキーは、メニューの「キーとトークンの持ち運び・バックアップ」で、ほかの端末のブラウザへ送れます。送り先のブラウザでこのページを開いて［受け取りを始める］を押し、出たアドレスを、登録してある端末で開いて送ります。</p>

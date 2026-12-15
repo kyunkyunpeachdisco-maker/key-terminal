@@ -6,7 +6,7 @@
  */
 (function () {
   'use strict';
-  const APP_VERSION = 'master-3a1aa0b';
+  const APP_VERSION = 'master-de3c346';
   const { age, qrcode, sealBox } = window.KTVendor;
   const $ = id => document.getElementById(id);
   const el = (tag, cls, text) => { const e = document.createElement(tag); if (cls) e.className = cls; if (text != null) e.textContent = text; return e; };
@@ -197,7 +197,7 @@
 
   // ---- 画面の切り替え ----
   // メニュー（2026-12-13 の第4弾でタブの帯をやめた）：apps＝アプリ（GitHub 連携とアプリごとのカード）／keys＝登録してあるもの／share＝キーとトークンの持ち運び・バックアップ／about＝説明
-  // app は、アプリの設定画面（#app=<アプリ id>。項目の行を並べる）。item は、その項目の画面（#app=<アプリ id>&item=<項目>）。どちらもメニューでは「アプリ」の行をハイライトする
+  // app は、アプリの設定画面（#app=<アプリ id>。項目の行を並べる）。item は、その項目の画面（#app=<アプリ id>&item=<項目>）。どちらもメニューでは「連携とアプリの設定」の行をハイライトする
   // send は、受け取りのアドレスから開く専用の画面。メニューは出さない（#37）
   const VIEWS = ['apps', 'app', 'item', 'keys', 'share', 'about', 'send', 'check'];
   const OLD_VIEWS = { status: 'apps', setup: 'apps', transfer: 'share' };   // 前のタブの名前（#status など）で開かれたとき
@@ -298,7 +298,7 @@
       list.appendChild(row);
     });
     $('legacy').classList.toggle('hidden', !any);
-    $('legacy-notice').classList.toggle('hidden', !any);   // 「アプリ」には、見つかったことだけを知らせる
+    $('legacy-notice').classList.toggle('hidden', !any);   // 「連携とアプリの設定」には、見つかったことだけを知らせる
   }
   $('legacy-open').onclick = () => { show('keys'); $('legacy').scrollIntoView({ block: 'start' }); };
   const roleLabel = ro => ROLES[ro] ? ROLES[ro].label : ro;
@@ -307,7 +307,7 @@
     const r = ledger.repos.find(x => sameRepo(x.repo, repo)), a = r && appById(r.app);
     return a && a.invite ? a : null;
   }
-  // 連携の様子（「アプリ」）と、連携を前提にした文を出し直す
+  // 連携の様子（「連携とアプリの設定」）と、連携を前提にした文を出し直す
   function renderStatus() {
     renderLegacy();
     $('ls-text').textContent = linkOn() ? `GitHub の ${ledger.link.login} と連携しています。連携が届くリポジトリは ${linkRepos().length} 件です。` : 'GitHub と連携すると、アプリの記録をあなたのリポジトリに保存できます。下の［GitHub と連携する］から始めてください。';
@@ -338,7 +338,7 @@
     if (repo) box.appendChild(el('p', 'repo', `保存先：${repo}`));
     if (!l && tok && stateOf(tok.expires).cls === 'bad') box.appendChild(el('p', 'warn', expired));
   }
-  // 「アプリ」：アプリごとのカード（状態・保存先・API キーの数）と［設定を開く］。設定は、アプリの設定画面で
+  // 「連携とアプリの設定」：アプリごとのカード（状態・保存先・API キーの数）と［設定を開く］。設定は、アプリの設定画面で
   function renderApps() {
     $('apps-note').textContent = linkOn() ? 'アプリを選ぶと、そのアプリで使う項目（保存先やトークンなど）を設定できます。' : '上で連携してから、アプリを選んで保存先を設定してください。API キーだけなら、連携しなくても、アプリを選んで登録できます。';
     const box = $('app-cards'); box.textContent = '';
@@ -415,7 +415,7 @@
     appRepoLines(a, box, rowState(a, 'store'));
     if (!on) {
       const tok = ownTokenOf(a), tokOk = tok && stateOf(tok.expires).cls !== 'bad';
-      box.appendChild(el('p', '', tokOk ? '今は、登録したトークンで保存しています。連携で保存したいときは、「アプリ」の画面の上の「GitHub 連携」で連携してください。' : '保存するには、先に GitHub と連携してください。連携は、「アプリ」の画面の上の「GitHub 連携」でします。'));
+      box.appendChild(el('p', '', tokOk ? '今は、登録したトークンで保存しています。連携で保存したいときは、「連携とアプリの設定」の画面の上の「GitHub 連携」で連携してください。' : '保存するには、先に GitHub と連携してください。連携は、「連携とアプリの設定」の画面の上の「GitHub 連携」でします。'));
       const go = el('button', 'small', 'GitHub 連携の欄へ移る');
       go.onclick = () => { if (location.hash.startsWith('#app=')) setHash('', null); show('apps'); $('link-status').scrollIntoView({ block: 'start' }); };
       box.appendChild(go);
@@ -788,12 +788,17 @@
     if (keyApp) keyMenu(keyApp);
     showBack();
   };
-  // アプリから来たときの［アプリに戻る］（「アプリ」の一覧・設定画面・項目の画面、「登録してあるもの」「キーとトークンの持ち運び・バックアップ」に置く）
+  // アプリから来たときの［{アプリ名}に戻る］／［元のページに戻る］（「連携とアプリの設定」の一覧・設定画面・項目の画面、「登録してあるもの」「キーとトークンの持ち運び・バックアップ」に置く）
   let backApp = null;   // 戻り先のアプリ（#setup に app が付いていたとき）。設定画面の［{アプリ名}に戻る］に使う
   function showBack() {
     document.querySelectorAll('.back-link').forEach(x => { if (backUrl) x.href = backUrl; });
-    $('ap-back-link').textContent = backApp ? `${backApp.name}に戻る` : 'アプリに戻る';
+    const t = backName(backUrl, backApp); document.querySelectorAll('.back-link').forEach(x => { x.textContent = t; });
     document.querySelectorAll('.back-row').forEach(x => x.classList.toggle('hidden', !backUrl));
+  }
+  // 戻るボタンの名前：戻り先のアプリが分かればその名前で、分からなければ［元のページに戻る］（「アプリ」という言葉だけで呼ばない）
+  function backName(url, a) {
+    if (!a && url) { try { const path = new URL(url).pathname; a = APPS.find(x => path.startsWith('/' + x.path)); } catch (e) { /* 分からないときは元のページ */ } }
+    return a ? `${a.name}に戻る` : '元のページに戻る';
   }
   // 戻り先は、同じ github.io（と手元の確かめ用の localhost）のページだけ
   function safeBack(u) {
@@ -822,7 +827,7 @@
     prepApp(a);
     openItem(sec, { service, secret });
   }
-  // app の無い #setup：開くアプリを返す（開くアプリが無ければ、「アプリ」の上に知らせを出して null）
+  // app の無い #setup：開くアプリを返す（開くアプリが無ければ、「連携とアプリの設定」の上に知らせを出して null）
   //   1. 外したサービスか知らないサービス → 知らせ／2. back が、そのサービスを使う対象のアプリのページ → そのアプリ
   //   3. back が無く、そのサービスを使うアプリが1つだけ → そのアプリ／4. ほか → 知らせと、カードに「使います」の1行
   function setupNoApp(service, secret) {
@@ -1122,7 +1127,7 @@
     const svc = $('sc-key').value, k = ledger.keys.find(x => x.service === svc && secrets[x.id]);
     const own = curApp && linkOn() && linkRepoOf(curApp), repo = own ? own.repo : '', name = $('sc-name').value.trim().toUpperCase();
     if (!k || !repo || !linkHas(repo)) { renderSecret(); return; }
-    if (!secretNameOk(name)) { notice('Secret の名前は、英大文字・数字・「_」で入れてください。数字と「GITHUB_」で始まる名前は使えません。', true); return; }
+    if (!secretNameOk(name)) { notice('Secret の名前は、英大文字・数字・「_」で入れてください。数字と「GITHUB_」で始まる名前は使えないので、ほかの文字で始まる名前にしてください（例：GEMINI_API_KEY）。', true); return; }
     const [o, r] = repoSlug(repo).split('/'), base = `/repos/${encodeURIComponent(o)}/${encodeURIComponent(r)}/actions/secrets`, tok = secrets.link;
     const btn = $('sc-save'); btn.disabled = true;
     try {
@@ -1153,7 +1158,7 @@
     let r = {};
     try { r = JSON.parse(sessionStorage.getItem(LINK_RETURN) || '{}') || {}; sessionStorage.removeItem(LINK_RETURN); } catch (e) { r = {}; }
     openSetup({ app: typeof r.app === 'string' ? r.app : undefined, back: typeof r.back === 'string' ? r.back : '' });
-    if (!linkOn()) { notice('先に、「アプリ」の［GitHub と連携する］で連携してください。'); return true; }
+    if (!linkOn()) { notice('先に、「連携とアプリの設定」の［GitHub と連携する］で連携してください。'); return true; }
     refreshLinkRepos().then(ok => {
       renderLink(); renderStatus();
       const a = curApp;
@@ -1245,7 +1250,7 @@
   $('bk-make').onclick = async () => {
     const pass = $('bk-pass').value.trim();
     if (pass.length < 12) { notice('合言葉は12文字以上にしてください（［合言葉を作る］でも作れます）。', true); return; }
-    if (!ledger.tokens.length && !ledger.keys.length) { notice('キーもトークンもまだ登録していないので、バックアップのファイルは作れません。メニューの「アプリ」でアプリを選んで登録してから、もう一度［バックアップのファイルを書き出す］を押してください。', true); return; }
+    if (!ledger.tokens.length && !ledger.keys.length) { notice('キーもトークンもまだ登録していないので、バックアップのファイルは作れません。メニューの「連携とアプリの設定」でアプリを選んで登録してから、もう一度［バックアップのファイルを書き出す］を押してください。', true); return; }
     notice('暗号にしています…');
     try {
       const bytes = await seal(pack('backup', ledger.tokens.map(t => t.id), ledger.keys.map(k => k.id)), pass);
@@ -1373,7 +1378,7 @@
         if (!o || o.kt !== 1) throw new Error('中身の形が違います');
         const r = await merge(o);
         renderStatus();
-        if (b) { $('rv-back-link').href = b; $('rv-back').classList.remove('hidden'); }
+        if (b) { $('rv-back-link').href = b; $('rv-back-link').textContent = backName(b); $('rv-back').classList.remove('hidden'); }
         return mergeText(r) + (o.from ? `（${o.from}から）` : '');
       },
     });
@@ -1448,7 +1453,7 @@
     $('sd-want').classList.toggle('hidden', !w);
     $('sd-pick').classList.toggle('hidden', !!w);   // 頼まれたものがあるときは、範囲の選びで印を付ける
     $('sd-elsewhere').classList.toggle('hidden', !!document.querySelector('#sd-items input'));   // 登録が無い＝いつもと別のブラウザで開いた
-    if (w) { const m = wantIds(w).missing; $('sd-want-text').textContent = '頼まれているもの：' + wantText(w) + '。' + (m.length ? 'このうち' + m.join('、') + 'は、この端末に登録してありません。ほかの端末に登録してあれば、その端末でこのアドレスを開いて送ってください。どの端末にも無ければ、メニューの「アプリ」で登録してから送ってください。' : ''); }
+    if (w) { const m = wantIds(w).missing; $('sd-want-text').textContent = '頼まれているもの：' + wantText(w) + '。' + (m.length ? 'このうち' + m.join('、') + 'は、この端末に登録してありません。ほかの端末に登録してあれば、その端末でこのアドレスを開いて送ってください。どの端末にも無ければ、メニューの「連携とアプリの設定」で登録してから送ってください。' : ''); }
   }
   // 送る画面を、貼る欄から開く（アドレスを、いつもと別のブラウザでもらったとき）
   function openSendPaste() {
@@ -1528,7 +1533,7 @@
   function openCheck() {
     show('check');
     const on = linkOn() && /^[A-Za-z0-9-]+$/.test(checkLogin());
-    $('ck-link').textContent = on ? `連携している GitHub：${checkLogin()}` : '先に GitHub と連携してください。連携は、メニューの「アプリ」の画面の上の「GitHub 連携」でします。';
+    $('ck-link').textContent = on ? `連携している GitHub：${checkLogin()}` : '先に GitHub と連携してください。連携は、メニューの「連携とアプリの設定」の画面の上の「GitHub 連携」でします。';
     Object.values(CHECKS).forEach(c => { $(c.btn).disabled = !on; });
   }
   function checkLinks(box, repo, withActions) {

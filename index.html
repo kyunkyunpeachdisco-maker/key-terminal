@@ -29,7 +29,7 @@
   <nav id="menu" class="hidden" aria-label="メニュー">
     <button data-view="apps"><span class="name">アプリ</span><span class="desc">GitHub 連携と、アプリごとの設定です。</span></button>
     <button data-view="keys"><span class="name">登録してあるもの</span><span class="desc">登録したキーとトークンの一覧（期限つき）です。</span></button>
-    <button data-view="share"><span class="name">キーとトークンの持ち運び・控え</span><span class="desc">ほかの端末や AI のブラウザへ送り、控えも取ります。</span></button>
+    <button data-view="share"><span class="name">キーとトークンの持ち運び・バックアップ</span><span class="desc">ほかの端末や AI のブラウザへ送り、バックアップも取ります。</span></button>
     <button data-view="about"><span class="name">説明</span><span class="desc">このページの説明です。</span></button>
   </nav>
 </header>
@@ -216,7 +216,7 @@
       </label>
       <label class="check"><input id="su-token-noexp" type="checkbox"> 期限なしで発行した</label>
       <button id="su-save-token" class="primary">トークンを登録する</button>
-      <p class="note">トークンは、このアプリの保存先のリポジトリだけに効くものを発行してください。ほかの端末でも使うときは、端末ごとに発行するか、「キーとトークンの持ち運び・控え」で送ってください。</p>
+      <p class="note">トークンは、このアプリの保存先のリポジトリだけに効くものを発行してください。ほかの端末でも使うときは、端末ごとに発行するか、「キーとトークンの持ち運び・バックアップ」で送ってください。</p>
     </div>
     <p class="back-row hidden"><a class="back-link">アプリに戻る</a></p>
   </section>
@@ -248,10 +248,10 @@
     <p class="back-row hidden"><a class="back-link">アプリに戻る</a></p>
   </section>
 
-  <!-- キーとトークンの持ち運び・控え（ほかの端末へ送る・AI のブラウザへ送る・ファイルに控えを取る・この端末の呼び名。送る画面は、受け取りのアドレスから開く専用の画面。#37） -->
+  <!-- キーとトークンの持ち運び・バックアップ（ほかの端末へ送る・AI のブラウザへ送る・ファイルにバックアップを取る・この端末の呼び名。送る画面は、受け取りのアドレスから開く専用の画面。#37） -->
   <section id="view-share" class="hidden">
-    <h2>キーとトークンの持ち運び・控え</h2>
-    <p>この端末に登録したキーとトークンを、自分のほかの端末や、AI に操作を任せているブラウザへ送ります。ファイルに控えを取ることもできます。送っても、この端末の登録はそのまま残ります。</p>
+    <h2>キーとトークンの持ち運び・バックアップ</h2>
+    <p>この端末に登録したキーとトークンを、自分のほかの端末や、AI に操作を任せているブラウザへ送ります。ファイルにバックアップを取ることもできます。送っても、この端末の登録はそのまま残ります。</p>
     <p class="back-row hidden"><a class="back-link">アプリに戻る</a></p>
     <div class="card">
       <h2>自分のほかの端末へ送る</h2>
@@ -289,23 +289,23 @@
       <button id="open-send" class="primary">送る画面を開く</button>
     </div>
     <div class="card">
-      <h2>ファイルに控えを取る・戻す</h2>
-      <p>登録したキーとトークンを全部、合言葉で暗号にして、1つのファイルにします。iPhone の Safari は、しばらく開かないとブラウザの保存を消すことがあります。控えを取っておくと、そのときにファイルから戻せます。</p>
-      <h3>控えを取る</h3>
+      <h2>ファイルにバックアップを取る・戻す</h2>
+      <p>登録したキーとトークンを全部、合言葉で暗号にして、1つのファイルにします。iPhone の Safari は、しばらく開かないとブラウザの保存を消すことがあります。バックアップを取っておくと、そのときにファイルから戻せます。</p>
+      <h3>バックアップを取る</h3>
       <ol>
         <li>合言葉を12文字以上で入れるか、［合言葉を作る］を押します。</li>
-        <li>［控えのファイルを書き出す］を押します。</li>
+        <li>［バックアップのファイルを書き出す］を押します。</li>
         <li>合言葉を書き留めます。合言葉はこの端末にもファイルにも残さないので、ファイルから戻すときに、書き留めたものを使います。</li>
       </ol>
       <label>合言葉（12文字以上）
         <span class="row"><input id="bk-pass" type="text" autocomplete="off" spellcheck="false" class="grow"><button id="bk-gen">合言葉を作る</button></span>
       </label>
-      <button id="bk-make" class="primary">控えのファイルを書き出す</button>
+      <button id="bk-make" class="primary">バックアップのファイルを書き出す</button>
       <p id="bk-msg" class="note"></p>
       <h3>ファイルから戻す</h3>
       <ol>
         <li>ファイルを選ぶか、暗号文を貼ります。</li>
-        <li>書き出したときの合言葉を入れて、［控えを読み込む］を押します。</li>
+        <li>書き出したときの合言葉を入れて、［バックアップを読み込む］を押します。</li>
         <li>GitHub 連携も消えているときは、「アプリ」の画面で［GitHub と連携する］を押します。</li>
       </ol>
       <label>ファイル
@@ -317,7 +317,7 @@
       <label>合言葉
         <input id="im-pass" type="text" autocomplete="off" spellcheck="false">
       </label>
-      <button id="im-open" class="primary">控えを読み込む</button>
+      <button id="im-open" class="primary">バックアップを読み込む</button>
       <div id="im-result"></div>
     </div>
     <div class="card">
@@ -350,7 +350,7 @@
         <button id="sd-go" class="primary">送る</button>
         <p id="sd-state" class="note"></p>
         <div id="sd-elsewhere" class="hidden">
-          <p class="note">送るものは、いつも使うブラウザに登録してあるはずです。［送り先のアドレスをコピー］を押して、いつものブラウザの「キーとトークンの持ち運び・控え」の［送る画面を開く］で貼ってください。</p>
+          <p class="note">送るものは、いつも使うブラウザに登録してあるはずです。［送り先のアドレスをコピー］を押して、いつものブラウザの「キーとトークンの持ち運び・バックアップ」の［送る画面を開く］で貼ってください。</p>
           <button id="sd-copy">送り先のアドレスをコピー</button>
         </div>
       </div>
@@ -394,11 +394,11 @@
       <ul>
         <li>トークンやキーの値は、この端末のブラウザの中に置きます。値が端末の外に出るのは、GitHub に使うときと、あなたが送ると決めたときだけです。ほかの端末へは、暗号にしてから送ります。</li>
         <li>ここで登録したものを読めるのは、このサイト（<code>kyunkyunpeachdisco-maker.github.io</code>）のアプリです。ブラウザの保存は、サイトごとに分かれています。</li>
-        <li>ブラウザの保存は、しばらく開かないと消えることがあります（iPhone の Safari は7日）。控えは、メニューの「キーとトークンの持ち運び・控え」で、ファイルに書き出して取ってください。</li>
-        <li>控えに入るのは、登録したキーとトークンです。GitHub 連携が消えたときは、「アプリ」でもう一度連携してください。</li>
+        <li>ブラウザの保存は、しばらく開かないと消えることがあります（iPhone の Safari は7日）。バックアップは、メニューの「キーとトークンの持ち運び・バックアップ」で、ファイルに書き出して取ってください。</li>
+        <li>バックアップに入るのは、登録したキーとトークンです。GitHub 連携が消えたときは、「アプリ」でもう一度連携してください。</li>
       </ul>
       <h2>キーとトークンの持ち運び</h2>
-      <p>登録したトークンやキーは、メニューの「キーとトークンの持ち運び・控え」で、ほかの端末のブラウザへ送れます。送り先のブラウザでこのページを開いて［受け取りを始める］を押し、出たアドレスを、登録してある端末で開いて送ります。</p>
+      <p>登録したトークンやキーは、メニューの「キーとトークンの持ち運び・バックアップ」で、ほかの端末のブラウザへ送れます。送り先のブラウザでこのページを開いて［受け取りを始める］を押し、出たアドレスを、登録してある端末で開いて送ります。</p>
       <p>AI に操作を任せているブラウザへ送るときも、同じ手順です。値は、AI との会話に出さずに届きます。</p>
       <p class="note">版：<span id="version"></span></p>
     </div>
